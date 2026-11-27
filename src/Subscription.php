@@ -1,0 +1,290 @@
+<?php
+/**
+ * A subscription, stored as meta on its first (parent) WooCommerce order.
+ *
+ * @package AshbiSubscriptions
+ */
+
+declare( strict_types=1 );
+
+namespace Ashbi\Subscriptions;
+
+use Ashbi\Subscriptions\Domain\Frequency;
+use Ashbi\Subscriptions\Domain\Status;
+use DateTimeImmutable;
+use DateTimeZone;
+use InvalidArgumentException;
+use WC_Order;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Wraps a parent WC_Order. All reads and writes go through order CRUD, so HPOS on and off behave the same.
+ */
+final class Subscription {
+
+	public const STATUS      = '_ashbsb_status';
+	public const FREQUENCY   = '_ashbsb_frequency';
+	public const ANCHOR      = '_ashbsb_anchor_day';
+	public const NEXT        = '_ashbsb_next_payment';
+	public const TRIAL_END   = '_ashbsb_trial_end';
+	public const PAUSE_UNTIL = '_ashbsb_pause_until';
+	public const TERMS       = '_ashbsb_terms';
+	public const TERMS_AT    = '_ashbsb_terms_accepted';
+	public const PARENT      = '_ashbsb_parent_id';
+
+	private const DATE_FORMAT = 'Y-m-d H:i:s';
+
+	/**
+	 * Use start() or get().
+	 *
+	 * @param WC_Order $order Parent order.
+	 */
+	private function __construct( private WC_Order $order ) {}
+
+	/**
+	 * Turn an order into a subscription.
+	 *
+	 * @param WC_Order               $order      Parent order (not yet a subscription).
+	 * @param Frequency              $frequency  Billing frequency.
+	 * @param int                    $anchor_day Day of month billing lands on (1-31).
+	 * @param string                 $status     Starting status; must be valid and not ended.
+	 * @param DateTimeImmutable|null $next       First renewal time, or null.
+	 * @param string                 $terms      Plain-language terms the customer accepted.
+	 * @param DateTimeImmutable|null $trial_end  When a free trial ends, or null.
+	 * @throws InvalidArgumentException On bad input or when the order is already a subscription or renewal.
+	 */
+	public static function start( WC_Order $order, Frequency $frequency, int $anchor_day, string $status, ?DateTimeImmutable $next, string $terms, ?DateTimeImmutable $trial_end = null ): self {
+		if ( ! Status::is_valid( $status ) || Status::is_ended( $status ) ) {
+			throw new InvalidArgumentException( 'A subscription must start in an open status.' );
+		}
+		if ( $anchor_day < 1 || $anchor_day > 31 ) {
+			throw new InvalidArgumentException( 'Anchor day must be 1-31.' );
+		}
+		if ( '' !== (string) $order->get_meta( self::STATUS ) || '' !== (string) $order->get_meta( self::PARENT ) ) {
+			throw new InvalidArgumentException( 'This order is already part of a subscription.' );
+		}
+
+		$order->update_meta_data( self::STATUS, $status );
+		$order->update_meta_data( self::FREQUENCY, $frequency->key() );
+		$order->update_meta_data( self::ANCHOR, (string) $anchor_day );
+		$order->update_meta_data( self::TERMS, $terms );
+		$order->update_meta_data( self::TERMS_AT, gmdate( self::DATE_FORMAT ) );
+		self::write_date( $order, self::NEXT, $next );
+		self::write_date( $order, self::TRIAL_END, $trial_end );
+		$order->save();
+
+		/* translators: %s: the subscription terms the customer accepted. */
+		$order->add_order_note( sprintf( __( 'Subscription started: %s', 'ashbi-subscriptions' ), $terms ) );
+
+		return new self( $order );
+	}
+
+	/**
+	 * Load the subscription stored on an order.
+	 *
+	 * @param int $order_id Parent order ID.
+	 * @return self|null Null when the order is missing, is a renewal, or is not a subscription.
+	 */
+	public static function get( int $order_id ): ?self {
+		$order = $order_id > 0 ? wc_get_order( $order_id ) : false;
+		if ( ! $order instanceof WC_Order ) {
+			return null;
+		}
+		if ( '' !== (string) $order->get_meta( self::PARENT ) || ! Status::is_valid( (string) $order->get_meta( self::STATUS ) ) ) {
+			return null;
+		}
+		return new self( $order );
+	}
+
+	/**
+	 * Billable subscriptions whose next payment is at or before $now, oldest first.
+	 *
+	 * @param DateTimeImmutable $now   Cut-off time.
+	 * @param int               $limit Most to return.
+	 * @return self[]
+	 */
+	public static function due( DateTimeImmutable $now, int $limit = 50 ): array {
+		$ids = wc_get_orders(
+			array(
+				'type'       => 'shop_order',
+				'limit'      => -1,
+				'return'     => 'ids',
+				'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- WooCommerce order query, works with HPOS.
+					'relation' => 'AND',
+					array(
+						'key'     => self::STATUS,
+						'value'   => array( Status::TRIAL, Status::ACTIVE, Status::PAST_DUE ),
+						'compare' => 'IN',
+					),
+					array(
+						'key'     => self::NEXT,
+						'value'   => $now->setTimezone( new DateTimeZone( 'UTC' ) )->format( self::DATE_FORMAT ),
+						'compare' => '<=',
+					),
+				),
+			)
+		);
+
+		$due = array();
+		foreach ( (array) $ids as $id ) {
+			$sub = self::get( (int) $id );
+			// Re-check after loading: the query is a shortlist, the order is the truth.
+			if ( $sub && Status::is_billable( $sub->status() ) && $sub->next_payment() && $sub->next_payment() <= $now ) {
+				$due[] = $sub;
+			}
+		}
+		usort(
+			$due,
+			static fn( self $a, self $b ): int => array( $a->next_payment(), $a->id() ) <=> array( $b->next_payment(), $b->id() )
+		);
+		return array_slice( $due, 0, max( 0, $limit ) );
+	}
+
+	/** Parent order. */
+	public function order(): WC_Order {
+		return $this->order;
+	}
+
+	/** Parent order ID, which is also the subscription ID. */
+	public function id(): int {
+		return (int) $this->order->get_id();
+	}
+
+	/** Current status. */
+	public function status(): string {
+		return (string) $this->order->get_meta( self::STATUS );
+	}
+
+	/** Billing frequency. */
+	public function frequency(): Frequency {
+		return Frequency::from_key( (string) $this->order->get_meta( self::FREQUENCY ) );
+	}
+
+	/** Day of month billing lands on. */
+	public function anchor_day(): int {
+		return (int) $this->order->get_meta( self::ANCHOR );
+	}
+
+	/** Next renewal time in UTC, or null. */
+	public function next_payment(): ?DateTimeImmutable {
+		return self::read_date( $this->order, self::NEXT );
+	}
+
+	/** Trial end in UTC, or null. */
+	public function trial_end(): ?DateTimeImmutable {
+		return self::read_date( $this->order, self::TRIAL_END );
+	}
+
+	/** Pause end in UTC, or null. */
+	public function pause_until(): ?DateTimeImmutable {
+		return self::read_date( $this->order, self::PAUSE_UNTIL );
+	}
+
+	/** The terms the customer accepted. Raw data: escape on output. */
+	public function terms(): string {
+		return (string) $this->order->get_meta( self::TERMS );
+	}
+
+	/**
+	 * Change status if the rules allow it. Reads the latest saved order first, so a stale copy cannot undo a cancel.
+	 *
+	 * @param string $to   Wanted status.
+	 * @param string $note Extra text for the order note.
+	 * @return bool False when the move is not allowed; nothing changes.
+	 */
+	public function move_to( string $to, string $note = '' ): bool {
+		$fresh = wc_get_order( $this->id() );
+		if ( ! $fresh instanceof WC_Order ) {
+			return false;
+		}
+		$this->order = $fresh;
+		$from        = $this->status();
+		if ( ! Status::can_move( $from, $to ) ) {
+			return false;
+		}
+
+		$fresh->update_meta_data( self::STATUS, $to );
+		$fresh->save();
+
+		/* translators: 1: old status, 2: new status. */
+		$text = sprintf( __( 'Subscription %1$s → %2$s', 'ashbi-subscriptions' ), $from, $to );
+		$fresh->add_order_note( '' !== $note ? $text . ' — ' . $note : $text );
+		return true;
+	}
+
+	/**
+	 * Set or clear the next renewal time.
+	 *
+	 * @param DateTimeImmutable|null $when Time, or null to clear.
+	 */
+	public function set_next_payment( ?DateTimeImmutable $when ): void {
+		self::write_date( $this->order, self::NEXT, $when );
+		$this->order->save();
+	}
+
+	/**
+	 * Set or clear when a pause ends.
+	 *
+	 * @param DateTimeImmutable|null $when Time, or null to clear.
+	 */
+	public function set_pause_until( ?DateTimeImmutable $when ): void {
+		self::write_date( $this->order, self::PAUSE_UNTIL, $when );
+		$this->order->save();
+	}
+
+	/**
+	 * Renewal order IDs for this subscription, newest first.
+	 *
+	 * @return int[]
+	 */
+	public function renewal_ids(): array {
+		$ids = wc_get_orders(
+			array(
+				'type'       => 'shop_order',
+				'limit'      => -1,
+				'return'     => 'ids',
+				'orderby'    => 'ID',
+				'order'      => 'DESC',
+				'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- WooCommerce order query, works with HPOS.
+					array(
+						'key'     => self::PARENT,
+						'value'   => (string) $this->id(),
+						'compare' => '=',
+					),
+				),
+			)
+		);
+		return array_map( 'intval', (array) $ids );
+	}
+
+	/**
+	 * Store a date as UTC text, or remove it.
+	 *
+	 * @param WC_Order               $order Order.
+	 * @param string                 $key   Meta key.
+	 * @param DateTimeImmutable|null $when  Time or null.
+	 */
+	private static function write_date( WC_Order $order, string $key, ?DateTimeImmutable $when ): void {
+		if ( null === $when ) {
+			$order->delete_meta_data( $key );
+			return;
+		}
+		$order->update_meta_data( $key, $when->setTimezone( new DateTimeZone( 'UTC' ) )->format( self::DATE_FORMAT ) );
+	}
+
+	/**
+	 * Read a stored UTC date.
+	 *
+	 * @param WC_Order $order Order.
+	 * @param string   $key   Meta key.
+	 */
+	private static function read_date( WC_Order $order, string $key ): ?DateTimeImmutable {
+		$value = (string) $order->get_meta( $key );
+		if ( '' === $value ) {
+			return null;
+		}
+		$date = DateTimeImmutable::createFromFormat( '!' . self::DATE_FORMAT, $value, new DateTimeZone( 'UTC' ) );
+		return false === $date ? null : $date;
+	}
+}
