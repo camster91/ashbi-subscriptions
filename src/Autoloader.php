@@ -9,7 +9,7 @@ declare( strict_types=1 );
 
 namespace Ashbi\Subscriptions;
 
-defined( 'ABSPATH' ) || defined( 'ASHBSB_TESTING' ) || exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Loads classes from src/ by namespace.

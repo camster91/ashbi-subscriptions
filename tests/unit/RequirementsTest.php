@@ -15,6 +15,14 @@ final class RequirementsTest extends TestCase {
 		self::assertSame( '', Requirements::problem( '10.4.1' ) );
 	}
 
+	public function test_ok_needs_no_translation(): void {
+		self::assertFalse( Requirements::ok( null ) );
+		self::assertFalse( Requirements::ok( '' ) );
+		self::assertFalse( Requirements::ok( '8.9.3' ) );
+		self::assertTrue( Requirements::ok( '9.0' ) );
+		self::assertTrue( Requirements::ok( '10.4.1' ) );
+	}
+
 	public function test_minimum_is_nine(): void {
 		self::assertSame( '9.0', Requirements::MIN_WOOCOMMERCE );
 	}

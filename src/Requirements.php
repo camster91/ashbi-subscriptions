@@ -9,7 +9,7 @@ declare( strict_types=1 );
 
 namespace Ashbi\Subscriptions;
 
-defined( 'ABSPATH' ) || defined( 'ASHBSB_TESTING' ) || exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Requirements guard.
@@ -19,7 +19,16 @@ final class Requirements {
 	public const MIN_WOOCOMMERCE = '9.0';
 
 	/**
-	 * Describe what is wrong, or return '' when everything is fine.
+	 * Whether the active WooCommerce is good enough. No translation, so it is safe before init.
+	 *
+	 * @param string|null $wc_version Active WooCommerce version, or null when it is not active.
+	 */
+	public static function ok( ?string $wc_version ): bool {
+		return null !== $wc_version && '' !== $wc_version && version_compare( $wc_version, self::MIN_WOOCOMMERCE, '>=' );
+	}
+
+	/**
+	 * Describe what is wrong, or return '' when everything is fine. Translates, so call it at init or later.
 	 *
 	 * @param string|null $wc_version Active WooCommerce version, or null when it is not active.
 	 */

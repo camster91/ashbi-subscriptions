@@ -2,8 +2,11 @@
 # Review Focus 3: with WooCommerce off, the site still loads and admins see exactly one notice.
 set -euo pipefail
 run() { wp-env run cli "$@"; }
-run wp plugin deactivate woocommerce
-trap 'run wp plugin activate woocommerce >/dev/null' EXIT
+# wp-env names the WooCommerce folder after the zip, so look the plugin up instead of guessing.
+wc=$(run wp plugin list --field=name 2>/dev/null | grep -i '^woocommerce' | head -n1 | tr -d '\r')
+[ -n "$wc" ] || { echo "WooCommerce plugin not found"; exit 1; }
+run wp plugin deactivate "$wc"
+trap 'run wp plugin activate "$wc" >/dev/null' EXIT
 out=$(run wp eval 'wp_set_current_user( 1 ); ob_start(); do_action( "admin_notices" ); echo ob_get_clean();')
 count=$(grep -o "Ashbi Subscriptions needs WooCommerce" <<<"$out" | wc -l || true)
 [ "$count" -eq 1 ] || { echo "expected one notice, got $count: $out"; exit 1; }

@@ -12,7 +12,6 @@
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       ashbi-subscriptions
- * Domain Path:       /languages
  * WC requires at least: 9.0
  *
  * @package AshbiSubscriptions
@@ -31,15 +30,16 @@ require_once ASHBSB_DIR . 'src/Autoloader.php';
 add_action(
 	'plugins_loaded',
 	static function (): void {
-		$problem = \Ashbi\Subscriptions\Requirements::problem( defined( 'WC_VERSION' ) ? (string) WC_VERSION : null );
-		if ( '' !== $problem ) {
+		$wc_version = defined( 'WC_VERSION' ) ? (string) WC_VERSION : null;
+		if ( ! \Ashbi\Subscriptions\Requirements::ok( $wc_version ) ) {
+			// Build the translated message only when the notice prints (after init).
 			add_action(
 				'admin_notices',
-				static function () use ( $problem ): void {
+				static function () use ( $wc_version ): void {
 					if ( ! current_user_can( 'activate_plugins' ) ) {
 						return;
 					}
-					printf( '<div class="notice notice-error"><p>%s</p></div>', esc_html( $problem ) );
+					printf( '<div class="notice notice-error"><p>%s</p></div>', esc_html( \Ashbi\Subscriptions\Requirements::problem( $wc_version ) ) );
 				}
 			);
 			return;

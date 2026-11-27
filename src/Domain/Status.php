@@ -9,7 +9,7 @@ declare( strict_types=1 );
 
 namespace Ashbi\Subscriptions\Domain;
 
-defined( 'ABSPATH' ) || defined( 'ASHBSB_TESTING' ) || exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * Status rules. Cancelled and expired are final.

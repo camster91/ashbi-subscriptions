@@ -13,7 +13,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
 
-defined( 'ABSPATH' ) || defined( 'ASHBSB_TESTING' ) || exit;
+defined( 'ABSPATH' ) || exit;
 
 /**
  * A billing frequency such as "every 2 weeks". Immutable.
