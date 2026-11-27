@@ -80,7 +80,7 @@ Within 3, Cameron chose **WooCommerce orders as the subscription record** over c
 
 - Action Scheduler runs one job per subscription at its next payment time.
 - The job: confirm the status allows billing, take the lock for that billing date, create the renewal order, then pay it.
-- **Lock:** `add_option( "_ashbsb_lock_{$parent_id}_{$date}", … , '', 'no' )`. WordPress can only add an option name once, so a second job for the same date stops. Locks with an attached order are kept; locks without one can be released after a failure before the order exists.
+- **Lock:** one `_ashbsb_lock_{$parent_id}_{$date}` row in the options table, created with `INSERT IGNORE` (not `add_option()`, which uses `ON DUPLICATE KEY UPDATE` and can tell two racing jobs they both won). Only the job that inserted the row continues; a second job for the same date stops. Status changes take a short `_ashbsb_mutex_sub-{id}` lock the same way. Locks with an attached order are kept; locks without one can be released after a failure before the order exists.
 - **Stripe:** charge the saved card off-session through the official WooCommerce Stripe plugin's own classes, isolated in one adapter with a version check. If the bank asks for approval, the order stays pending and the customer gets the pay link. If the adapter check fails, fall back to manual renewal.
 - **Any other gateway:** manual renewal. The order is created pending and WooCommerce's own customer invoice email is sent.
 - Failed payment: retry after 1, 3 and 5 days (setting), then `past_due`. No more charges until paid.

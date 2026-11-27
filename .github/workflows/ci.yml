@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.2', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer
+      - name: Lint PHP
+        run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpunit
+
+  integration:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        hpos: ['yes', 'no']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install -g @wordpress/env
+      - run: wp-env start
+      - name: Activate the plugin (mapped, so the folder is always ashbi-subscriptions)
+        run: wp-env run cli wp plugin activate ashbi-subscriptions
+      - name: Set order storage (HPOS ${{ matrix.hpos }})
+        run: |
+          if [ "${{ matrix.hpos }}" = "yes" ]; then
+            wp-env run cli wp wc hpos enable || wp-env run cli wp option update woocommerce_custom_orders_table_enabled yes
+          else
+            wp-env run cli wp wc hpos disable || wp-env run cli wp option update woocommerce_custom_orders_table_enabled no
+          fi
+          mode=$(wp-env run cli wp eval 'echo \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled() ? "HPOS=yes" : "HPOS=no";')
+          echo "$mode"
+          grep -q "HPOS=${{ matrix.hpos }}" <<<"$mode" || { echo "Order storage did not switch to ${{ matrix.hpos }}"; exit 1; }
+      - name: Run integration scripts
+        run: |
+          set -e
+          for f in tests/integration/*.php; do
+            name=$(basename "$f")
+            [ "$name" = "helpers.php" ] && continue
+            echo "== $name"
+            wp-env run cli wp eval-file "wp-content/plugins/ashbi-subscriptions/tests/integration/$name"
+          done
+      - name: WooCommerce missing
+        run: bash tests/integration/no-woocommerce.sh
+
+  plugin-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build release copy
+        run: |
+          mkdir -p build/ashbi-subscriptions
+          rsync -a ./ build/ashbi-subscriptions/ \
+            --exclude .git --exclude .github --exclude build --exclude tests --exclude docs \
+            --exclude vendor --exclude 'composer.*' --exclude phpunit.xml.dist --exclude .wp-env.json \
+            --exclude .gitignore --exclude .superpowers
+      - uses: WordPress/plugin-check-action@v1
+        with:
+          build-dir: build/ashbi-subscriptions
+
+  names:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No names from other subscription plugins
+        run: |
+          if grep -RInE "subscrpt|wp_subscription|wpsubs|SpringDevs" --exclude-dir=.git --exclude-dir=vendor --exclude-dir=docs --exclude=ci.yml .; then
+            echo "Found a forbidden name."; exit 1
+          fi

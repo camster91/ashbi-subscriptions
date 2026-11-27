@@ -1,0 +1,34 @@
+<?php
+/**
+ * Boots the plugin once requirements pass.
+ *
+ * @package AshbiSubscriptions
+ */
+
+declare( strict_types=1 );
+
+namespace Ashbi\Subscriptions;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Main plugin entry.
+ */
+final class Plugin {
+
+	/**
+	 * Hook everything up.
+	 */
+	public static function boot(): void {
+		// Features arrive in later plans. HPOS compatibility is declared from the main file.
+	}
+
+	/**
+	 * Tell WooCommerce we support its order tables (HPOS).
+	 */
+	public static function declare_compatibility(): void {
+		if ( class_exists( \Automattic\WooCommerce\Utilities\FeaturesUtil::class ) ) {
+			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', ASHBSB_FILE, true );
+		}
+	}
+}

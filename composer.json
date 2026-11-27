@@ -1,0 +1,21 @@
+{
+	"name": "camster91/ashbi-subscriptions",
+	"description": "Simple subscriptions for WooCommerce, built on WooCommerce orders.",
+	"type": "wordpress-plugin",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"php": ">=8.2"
+	},
+	"require-dev": {
+		"phpunit/phpunit": "^10.5"
+	},
+	"autoload-dev": {
+		"psr-4": {
+			"Ashbi\\Subscriptions\\": "src/",
+			"Ashbi\\Subscriptions\\Tests\\Unit\\": "tests/unit/"
+		}
+	},
+	"config": {
+		"sort-packages": true
+	}
+}
