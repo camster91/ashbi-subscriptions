@@ -1,0 +1,340 @@
+/*!
+ * Ashbi UI kit: front end (1.0.0)
+ * Shared look for every free Ashbi plugin. Built for one plugin with the
+ * "ashbsb" prefix, so two Ashbi plugins on one site never clash.
+ *
+ * Rules: inherit the theme's font and text color, add one accent, keep
+ * every selector inside :where() so a theme can override with one rule.
+ */
+
+/* ---- Tokens ---------------------------------------------------------- */
+:where(.ashbsb-ui) {
+	--ashbsb-accent: #2457ff;
+	--ashbsb-accent-ink: #ffffff;
+	--ashbsb-radius: 12px;
+	--ashbsb-radius-lg: 16px;
+	--ashbsb-pill: 999px;
+	--ashbsb-gap: clamp(16px, 2.5vw, 24px);
+	--ashbsb-pad: clamp(16px, 3vw, 24px);
+	--ashbsb-cols: 3;
+	--ashbsb-cols-now: var(--ashbsb-cols);
+	--ashbsb-surface: color-mix(in srgb, currentColor 4%, transparent);
+	--ashbsb-border: color-mix(in srgb, currentColor 14%, transparent);
+	--ashbsb-muted: color-mix(in srgb, currentColor 68%, transparent);
+	--ashbsb-focus: #ffb568;
+	--ashbsb-card-bg: transparent;
+	--ashbsb-card-ink: inherit;
+	--ashbsb-card-border: 1px solid var(--ashbsb-border);
+	--ashbsb-card-radius: var(--ashbsb-radius);
+	--ashbsb-card-shadow: none;
+	--ashbsb-card-pad: var(--ashbsb-pad);
+	--ashbsb-quote-size: 1em;
+	--ashbsb-pill-bg: transparent;
+	--ashbsb-pill-border: 1px solid var(--ashbsb-border);
+	box-sizing: border-box;
+	color: inherit;
+	font-family: inherit;
+}
+
+:where(.ashbsb-ui) *,
+:where(.ashbsb-ui) *::before,
+:where(.ashbsb-ui) *::after {
+	box-sizing: inherit;
+}
+
+/* ---- Presets: shape and depth only, never fonts or text colors -------- */
+:where(.ashbsb-ui[data-ashbsb-look="editorial"]) {
+	--ashbsb-card-border: 0;
+	--ashbsb-card-radius: 0;
+	--ashbsb-card-pad: 18px 0 0;
+	--ashbsb-quote-size: 1.25em;
+	--ashbsb-pill-border: 0;
+}
+
+:where(.ashbsb-ui[data-ashbsb-look="editorial"]) :where(.ashbsb-card) {
+	border-top: 2px solid var(--ashbsb-accent);
+}
+
+:where(.ashbsb-ui[data-ashbsb-look="bold"]) {
+	--ashbsb-card-bg: var(--ashbsb-accent);
+	--ashbsb-card-ink: var(--ashbsb-accent-ink);
+	--ashbsb-card-border: 0;
+	--ashbsb-card-radius: 18px;
+	--ashbsb-pill-bg: var(--ashbsb-surface);
+	--ashbsb-pill-border: 1px solid transparent;
+}
+
+:where(.ashbsb-ui[data-ashbsb-look="glass"]) {
+	--ashbsb-card-bg: color-mix(in srgb, Canvas 78%, transparent);
+	--ashbsb-card-border: 1px solid color-mix(in srgb, Canvas 90%, transparent);
+	--ashbsb-card-radius: 18px;
+	--ashbsb-card-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 30px rgb(0 0 0 / 0.08);
+}
+
+/* ---- Theme: light inherits the page; dark and auto paint their own ---- */
+:where(.ashbsb-ui[data-ashbsb-theme="dark"]) {
+	color-scheme: dark;
+	color: #eceef2;
+	--ashbsb-card-bg: rgb(255 255 255 / 0.04);
+}
+
+:where(.ashbsb-ui[data-ashbsb-theme="dark"][data-ashbsb-look="glass"]) {
+	--ashbsb-card-bg: rgb(255 255 255 / 0.07);
+	--ashbsb-card-border: 1px solid rgb(255 255 255 / 0.14);
+	--ashbsb-card-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+}
+
+:where(.ashbsb-ui[data-ashbsb-theme="dark"][data-ashbsb-look="bold"]),
+:where(.ashbsb-ui[data-ashbsb-theme="dark"][data-ashbsb-look="editorial"]) {
+	--ashbsb-card-bg: transparent;
+}
+
+:where(.ashbsb-ui[data-ashbsb-theme="dark"][data-ashbsb-look="bold"]) {
+	--ashbsb-card-bg: var(--ashbsb-accent);
+}
+
+@media (prefers-color-scheme: dark) {
+	:where(.ashbsb-ui[data-ashbsb-theme="auto"]) {
+		color-scheme: dark;
+		--ashbsb-card-bg: rgb(255 255 255 / 0.04);
+	}
+}
+
+/* ---- Layouts ---------------------------------------------------------- */
+:where(.ashbsb-layout-grid) {
+	display: grid;
+	gap: var(--ashbsb-gap);
+	grid-template-columns: repeat(var(--ashbsb-cols-now), minmax(0, 1fr));
+}
+
+:where(.ashbsb-layout-masonry) {
+	column-count: var(--ashbsb-cols-now);
+	column-gap: var(--ashbsb-gap);
+}
+
+:where(.ashbsb-layout-masonry) > * {
+	break-inside: avoid;
+	margin-block-end: var(--ashbsb-gap);
+}
+
+:where(.ashbsb-layout-bento) {
+	display: grid;
+	gap: var(--ashbsb-gap);
+	grid-auto-flow: dense;
+	grid-auto-rows: minmax(160px, auto);
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+:where(.ashbsb-layout-bento) > :nth-child(6n + 1) {
+	grid-column: span 2;
+	grid-row: span 2;
+}
+
+:where(.ashbsb-layout-bento) > :nth-child(6n + 2),
+:where(.ashbsb-layout-bento) > :nth-child(6n + 5) {
+	grid-column: span 2;
+}
+
+:where(.ashbsb-layout-slider) {
+	display: flex;
+	gap: var(--ashbsb-gap);
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	padding-block-end: 8px;
+	scroll-snap-type: x mandatory;
+}
+
+:where(.ashbsb-layout-slider) > * {
+	flex: 0 0 min(320px, 85%);
+	scroll-snap-align: start;
+}
+
+:where(.ashbsb-layout-list) {
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--ashbsb-gap) / 2);
+}
+
+@media (max-width: 1024px) {
+	:where(.ashbsb-ui) {
+		--ashbsb-cols-now: min(var(--ashbsb-cols), 2);
+	}
+
+	:where(.ashbsb-layout-bento) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 640px) {
+	:where(.ashbsb-ui) {
+		--ashbsb-cols-now: 1;
+	}
+
+	:where(.ashbsb-layout-bento) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	:where(.ashbsb-layout-bento) > * {
+		grid-column: auto !important;
+		grid-row: auto !important;
+	}
+}
+
+/* ---- Components -------------------------------------------------------- */
+:where(.ashbsb-card) {
+	background: var(--ashbsb-card-bg);
+	border: var(--ashbsb-card-border);
+	border-radius: var(--ashbsb-card-radius);
+	box-shadow: var(--ashbsb-card-shadow);
+	color: var(--ashbsb-card-ink);
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin: 0;
+	padding: var(--ashbsb-card-pad);
+}
+
+:where(.ashbsb-quote) {
+	font-size: var(--ashbsb-quote-size);
+	line-height: 1.5;
+	margin: 0;
+}
+
+:where(.ashbsb-muted) {
+	color: var(--ashbsb-muted);
+}
+
+:where(.ashbsb-stars) {
+	color: var(--ashbsb-accent);
+	letter-spacing: 0.12em;
+}
+
+:where(.ashbsb-ui[data-ashbsb-look="bold"]) :where(.ashbsb-card .ashbsb-stars) {
+	color: inherit;
+}
+
+:where(.ashbsb-avatar) {
+	align-items: center;
+	background: color-mix(in srgb, var(--ashbsb-accent) 14%, transparent);
+	border-radius: 50%;
+	color: var(--ashbsb-accent);
+	display: inline-grid;
+	flex: none;
+	font-size: 0.8em;
+	font-weight: 700;
+	height: 2.4em;
+	justify-content: center;
+	overflow: hidden;
+	width: 2.4em;
+}
+
+:where(.ashbsb-avatar) img {
+	height: 100%;
+	object-fit: cover;
+	width: 100%;
+}
+
+:where(.ashbsb-pills) {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	list-style: none;
+	margin: 0 0 var(--ashbsb-gap);
+	padding: 0;
+}
+
+:where(.ashbsb-pill) {
+	background: var(--ashbsb-pill-bg);
+	border: var(--ashbsb-pill-border);
+	border-radius: var(--ashbsb-pill);
+	color: inherit;
+	cursor: pointer;
+	font: inherit;
+	font-size: 0.875em;
+	line-height: 1.2;
+	min-height: 36px;
+	padding: 8px 14px;
+}
+
+:where(.ashbsb-pill[aria-pressed="true"], .ashbsb-pill.is-active) {
+	background: var(--ashbsb-accent);
+	border-color: var(--ashbsb-accent);
+	color: var(--ashbsb-accent-ink);
+}
+
+:where(.ashbsb-ui[data-ashbsb-look="editorial"]) :where(.ashbsb-pill[aria-pressed="true"], .ashbsb-pill.is-active) {
+	background: transparent;
+	border-bottom: 2px solid var(--ashbsb-accent);
+	border-radius: 0;
+	color: inherit;
+	font-weight: 600;
+}
+
+:where(.ashbsb-button) {
+	align-items: center;
+	background: var(--ashbsb-accent);
+	border: 1px solid var(--ashbsb-accent);
+	border-radius: calc(var(--ashbsb-radius) - 2px);
+	color: var(--ashbsb-accent-ink);
+	cursor: pointer;
+	display: inline-flex;
+	font: inherit;
+	font-weight: 600;
+	gap: 8px;
+	justify-content: center;
+	min-height: 44px;
+	padding: 10px 18px;
+	text-decoration: none;
+}
+
+:where(.ashbsb-button.is-quiet) {
+	background: transparent;
+	color: inherit;
+	border-color: var(--ashbsb-border);
+}
+
+:where(.ashbsb-badge) {
+	align-items: center;
+	border: 1px solid var(--ashbsb-border);
+	border-radius: var(--ashbsb-pill);
+	display: inline-flex;
+	font-size: 0.875em;
+	gap: 8px;
+	padding: 6px 12px;
+}
+
+:where(.ashbsb-ui) :focus-visible {
+	outline: 3px solid var(--ashbsb-focus);
+	outline-offset: 3px;
+}
+
+/* Page-builder placeholder, used inside Elementor and editor previews. */
+:where(.ashbsb-placeholder) {
+	border: 1px dashed var(--ashbsb-border);
+	border-radius: var(--ashbsb-radius);
+	color: var(--ashbsb-muted);
+	padding: 32px;
+	text-align: center;
+}
+
+:where(.ashbsb-placeholder) strong {
+	color: var(--ashbsb-accent);
+	display: block;
+	margin-block-end: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:where(.ashbsb-ui) *,
+	:where(.ashbsb-ui) *::before,
+	:where(.ashbsb-ui) *::after {
+		animation-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+		transition-duration: 0.01ms !important;
+	}
+}
+
+@media (forced-colors: active) {
+	:where(.ashbsb-card, .ashbsb-pill, .ashbsb-button) {
+		border: 1px solid CanvasText;
+	}
+}
