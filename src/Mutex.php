@@ -1,0 +1,96 @@
+<?php
+/**
+ * A short-lived lock so two requests cannot change the same subscription at once.
+ *
+ * @package AshbiSubscriptions
+ */
+
+declare( strict_types=1 );
+
+namespace Ashbi\Subscriptions;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * One options row per held key, created with INSERT IGNORE (atomic on the unique option_name).
+ * The value is "<unix time>:<token>"; only the holder's token can release it, and a row older
+ * than its TTL (a crashed request) can be reclaimed.
+ */
+final class Mutex {
+
+	private const PREFIX = '_ashbsb_mutex_';
+
+	/**
+	 * Tokens held by this request, by key.
+	 *
+	 * @var array<string,string>
+	 */
+	private static array $held = array();
+
+	/**
+	 * Option name for a key. Keys are reduced to a-z, 0-9 and dashes.
+	 *
+	 * @param string $key Key, e.g. "sub-42".
+	 */
+	public static function name( string $key ): string {
+		return self::PREFIX . substr( (string) preg_replace( '/[^a-z0-9-]/', '', strtolower( $key ) ), 0, 100 );
+	}
+
+	/**
+	 * Take the lock, waiting up to $wait_ms for another holder to finish.
+	 *
+	 * @param string $key     Key.
+	 * @param int    $ttl     Seconds after which an abandoned lock may be reclaimed.
+	 * @param int    $wait_ms How long to keep trying.
+	 */
+	public static function acquire( string $key, int $ttl = 30, int $wait_ms = 2000 ): bool {
+		global $wpdb;
+		$name     = self::name( $key );
+		$deadline = microtime( true ) + max( 0, $wait_ms ) / 1000;
+
+		do {
+			$token = time() . ':' . bin2hex( random_bytes( 8 ) );
+			$rows  = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic lock.
+				$wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", $name, $token )
+			);
+			if ( 1 === (int) $rows ) {
+				self::$held[ $name ] = $token;
+				wp_cache_delete( $name, 'options' );
+				return true;
+			}
+
+			$current = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic lock.
+				$wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name )
+			);
+			if ( null !== $current && time() - (int) strtok( (string) $current, ':' ) > $ttl ) {
+				// Abandoned: remove exactly that row (someone else may reclaim it first) and try again now.
+				$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic lock.
+					$wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, (string) $current )
+				);
+				continue;
+			}
+			if ( microtime( true ) >= $deadline ) {
+				return false;
+			}
+			usleep( 50000 );
+		} while ( true );
+	}
+
+	/**
+	 * Release a lock this request holds. Does nothing for a lock held by someone else.
+	 *
+	 * @param string $key Key.
+	 */
+	public static function release( string $key ): void {
+		global $wpdb;
+		$name = self::name( $key );
+		if ( ! isset( self::$held[ $name ] ) ) {
+			return;
+		}
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic lock.
+			$wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $name, self::$held[ $name ] )
+		);
+		unset( self::$held[ $name ] );
+		wp_cache_delete( $name, 'options' );
+	}
+}

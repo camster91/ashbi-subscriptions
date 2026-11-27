@@ -56,6 +56,14 @@ ashbsb_check( $ashbsb_throws( fn() => Subscription::start( wc_create_order(), $a
 ashbsb_check( $ashbsb_throws( fn() => Subscription::start( wc_create_order(), $ashbsb_month, 32, 'active', null, 't' ) ), 'anchor 32 refused' );
 ashbsb_check( $ashbsb_throws( fn() => Subscription::start( wc_get_order( $ashbsb_id ), $ashbsb_month, 31, 'active', null, 't' ) ), 'second start refused' );
 
+// A stale copy of the order cannot start it a second time (webhook and thank-you page racing).
+$ashbsb_fresh = wc_create_order();
+$ashbsb_copy  = wc_get_order( $ashbsb_fresh->get_id() );
+Subscription::start( $ashbsb_fresh, $ashbsb_month, 1, 'active', null, 'first' );
+Subscription::get( $ashbsb_fresh->get_id() )->move_to( 'cancelled' );
+ashbsb_check( $ashbsb_throws( fn() => Subscription::start( $ashbsb_copy, $ashbsb_month, 1, 'active', null, 'second' ) ), 'stale copy cannot restart' );
+ashbsb_check( 'cancelled' === Subscription::get( $ashbsb_fresh->get_id() )->status(), 'cancel survives a stale start' );
+
 // Plain order.
 ashbsb_check( null === Subscription::get( wc_create_order()->get_id() ), 'plain order is not a subscription' );
 ashbsb_check( null === Subscription::get( 999999999 ), 'missing order is null' );
@@ -79,6 +87,14 @@ ashbsb_check( $ashbsb_a->move_to( 'cancelled' ), 'a cancels' );
 ashbsb_check( ! $ashbsb_b->move_to( 'active' ), 'stale b cannot reactivate' );
 ashbsb_check( ! $ashbsb_b->move_to( 'paused' ), 'stale b cannot pause' );
 ashbsb_check( 'cancelled' === $ashbsb_b->status(), 'stale b now reports cancelled' );
+
+// Another request is changing this subscription right now: wait, then give up without changing anything.
+$ashbsb_busy = $ashbsb_new( 'active', '2027-01-01 00:00:00' );
+\Ashbi\Subscriptions\Mutex::acquire( 'sub-' . $ashbsb_busy->id(), 30, 0 );
+ashbsb_check( ! $ashbsb_busy->move_to( 'past_due' ), 'move refused while another request holds the subscription' );
+ashbsb_check( 'active' === Subscription::get( $ashbsb_busy->id() )->status(), 'status unchanged while busy' );
+\Ashbi\Subscriptions\Mutex::release( 'sub-' . $ashbsb_busy->id() );
+ashbsb_check( $ashbsb_busy->move_to( 'past_due' ), 'move works once free' );
 
 // Setters.
 $ashbsb_set = $ashbsb_new( 'active', '2027-01-01 00:00:00' );
@@ -111,7 +127,7 @@ $ashbsb_parent  = $ashbsb_new( 'active', '2027-01-01 00:00:00' );
 $ashbsb_renewal = wc_create_order();
 $ashbsb_renewal->update_meta_data( Subscription::PARENT, $ashbsb_parent->id() );
 $ashbsb_renewal->save();
-ashbsb_check( array( $ashbsb_renewal->get_id() ) === $ashbsb_parent->renewal_ids(), 'renewal listed' );
+ashbsb_check( array( $ashbsb_renewal->get_id() ) === $ashbsb_parent->renewal_ids(), 'only its own renewal listed, got ' . implode( ',', $ashbsb_parent->renewal_ids() ) );
 ashbsb_check( null === Subscription::get( $ashbsb_renewal->get_id() ), 'renewal is not a subscription' );
 
 // Terms are stored as data, byte for byte.

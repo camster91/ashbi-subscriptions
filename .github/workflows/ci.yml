@@ -39,11 +39,18 @@ jobs:
           node-version: '22'
       - run: npm install -g @wordpress/env
       - run: wp-env start
+      - name: Activate the plugin (mapped, so the folder is always ashbi-subscriptions)
+        run: wp-env run cli wp plugin activate ashbi-subscriptions
       - name: Set order storage (HPOS ${{ matrix.hpos }})
         run: |
-          wp-env run cli wp option update woocommerce_custom_orders_table_enabled ${{ matrix.hpos }}
-          wp-env run cli wp option update woocommerce_custom_orders_table_data_sync_enabled no
-          wp-env run cli wp eval 'echo get_option( "woocommerce_custom_orders_table_enabled" );'
+          if [ "${{ matrix.hpos }}" = "yes" ]; then
+            wp-env run cli wp wc hpos enable || wp-env run cli wp option update woocommerce_custom_orders_table_enabled yes
+          else
+            wp-env run cli wp wc hpos disable || wp-env run cli wp option update woocommerce_custom_orders_table_enabled no
+          fi
+          mode=$(wp-env run cli wp eval 'echo \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled() ? "HPOS=yes" : "HPOS=no";')
+          echo "$mode"
+          grep -q "HPOS=${{ matrix.hpos }}" <<<"$mode" || { echo "Order storage did not switch to ${{ matrix.hpos }}"; exit 1; }
       - name: Run integration scripts
         run: |
           set -e

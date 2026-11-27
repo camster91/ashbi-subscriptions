@@ -61,6 +61,11 @@ final class Subscription {
 		if ( $anchor_day < 1 || $anchor_day > 31 ) {
 			throw new InvalidArgumentException( 'Anchor day must be 1-31.' );
 		}
+		// Check the saved order, not the caller's copy, which may be out of date.
+		$saved = $order->get_id() ? wc_get_order( $order->get_id() ) : false;
+		if ( $saved instanceof WC_Order ) {
+			$order = $saved;
+		}
 		if ( '' !== (string) $order->get_meta( self::STATUS ) || '' !== (string) $order->get_meta( self::PARENT ) ) {
 			throw new InvalidArgumentException( 'This order is already part of a subscription.' );
 		}
@@ -105,24 +110,15 @@ final class Subscription {
 	 * @return self[]
 	 */
 	public static function due( DateTimeImmutable $now, int $limit = 50 ): array {
+		// meta_key/meta_value work in both order stores; meta_query is dropped by the old posts store.
 		$ids = wc_get_orders(
 			array(
-				'type'       => 'shop_order',
-				'limit'      => -1,
-				'return'     => 'ids',
-				'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- WooCommerce order query, works with HPOS.
-					'relation' => 'AND',
-					array(
-						'key'     => self::STATUS,
-						'value'   => array( Status::TRIAL, Status::ACTIVE, Status::PAST_DUE ),
-						'compare' => 'IN',
-					),
-					array(
-						'key'     => self::NEXT,
-						'value'   => $now->setTimezone( new DateTimeZone( 'UTC' ) )->format( self::DATE_FORMAT ),
-						'compare' => '<=',
-					),
-				),
+				'type'         => 'shop_order',
+				'limit'        => -1,
+				'return'       => 'ids',
+				'meta_key'     => self::NEXT, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- WooCommerce order query.
+				'meta_value'   => $now->setTimezone( new DateTimeZone( 'UTC' ) )->format( self::DATE_FORMAT ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- WooCommerce order query.
+				'meta_compare' => '<=',
 			)
 		);
 
@@ -187,30 +183,40 @@ final class Subscription {
 	}
 
 	/**
-	 * Change status if the rules allow it. Reads the latest saved order first, so a stale copy cannot undo a cancel.
+	 * Change status if the rules allow it. Holds a per-subscription lock and reads the latest saved order,
+	 * so neither a stale copy nor a request running at the same moment can undo a cancel.
 	 *
 	 * @param string $to   Wanted status.
 	 * @param string $note Extra text for the order note.
-	 * @return bool False when the move is not allowed; nothing changes.
+	 * @return bool False when the move is not allowed or another request is busy with it; nothing changes.
 	 */
 	public function move_to( string $to, string $note = '' ): bool {
-		$fresh = wc_get_order( $this->id() );
-		if ( ! $fresh instanceof WC_Order ) {
+		// One change at a time per subscription, across requests, so a cancel cannot be overwritten.
+		$key = 'sub-' . $this->id();
+		if ( ! Mutex::acquire( $key ) ) {
 			return false;
 		}
-		$this->order = $fresh;
-		$from        = $this->status();
-		if ( ! Status::can_move( $from, $to ) ) {
-			return false;
+		try {
+			$fresh = wc_get_order( $this->id() );
+			if ( ! $fresh instanceof WC_Order ) {
+				return false;
+			}
+			$this->order = $fresh;
+			$from        = $this->status();
+			if ( ! Status::can_move( $from, $to ) ) {
+				return false;
+			}
+
+			$fresh->update_meta_data( self::STATUS, $to );
+			$fresh->save();
+
+			/* translators: 1: old status, 2: new status. */
+			$text = sprintf( __( 'Subscription %1$s → %2$s', 'ashbi-subscriptions' ), $from, $to );
+			$fresh->add_order_note( '' !== $note ? $text . ' — ' . $note : $text );
+			return true;
+		} finally {
+			Mutex::release( $key );
 		}
-
-		$fresh->update_meta_data( self::STATUS, $to );
-		$fresh->save();
-
-		/* translators: 1: old status, 2: new status. */
-		$text = sprintf( __( 'Subscription %1$s → %2$s', 'ashbi-subscriptions' ), $from, $to );
-		$fresh->add_order_note( '' !== $note ? $text . ' — ' . $note : $text );
-		return true;
 	}
 
 	/**
@@ -246,13 +252,8 @@ final class Subscription {
 				'return'     => 'ids',
 				'orderby'    => 'ID',
 				'order'      => 'DESC',
-				'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- WooCommerce order query, works with HPOS.
-					array(
-						'key'     => self::PARENT,
-						'value'   => (string) $this->id(),
-						'compare' => '=',
-					),
-				),
+				'meta_key'   => self::PARENT, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- WooCommerce order query.
+				'meta_value' => (string) $this->id(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- WooCommerce order query.
 			)
 		);
 		return array_map( 'intval', (array) $ids );

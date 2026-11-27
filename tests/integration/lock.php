@@ -39,14 +39,19 @@ ashbsb_check( 9001 === RenewalLock::order_for( 501, $ashbsb_due ), 'order still 
 RenewalLock::release( 502, $ashbsb_due );
 ashbsb_check( RenewalLock::take( 502, $ashbsb_due ), 'lock without an order can be released' );
 
-// Review Focus 2: two real processes race for the same lock.
-$ashbsb_code = 'echo \Ashbi\Subscriptions\RenewalLock::take( 777, new DateTimeImmutable( "2027-05-01 00:00:00", new DateTimeZone( "UTC" ) ) ) ? "W" : "L";';
-$ashbsb_cmd  = 'wp eval ' . escapeshellarg( $ashbsb_code ) . ' --allow-root 2>/dev/null';
-$ashbsb_a    = popen( $ashbsb_cmd, 'r' );
-$ashbsb_b    = popen( $ashbsb_cmd, 'r' );
-$ashbsb_out  = stream_get_contents( $ashbsb_a ) . stream_get_contents( $ashbsb_b );
-pclose( $ashbsb_a );
-pclose( $ashbsb_b );
-ashbsb_check( 1 === substr_count( $ashbsb_out, 'W' ) && 1 === substr_count( $ashbsb_out, 'L' ), 'one winner, got ' . $ashbsb_out );
+// Review Focus 2: two real processes race for the same lock. Each child boots WordPress, then sleeps
+// until the same moment before calling take(), so the two INSERTs really land together. Repeated on fresh dates.
+for ( $ashbsb_round = 1; $ashbsb_round <= 10; $ashbsb_round++ ) {
+	$ashbsb_at   = sprintf( '%.3F', microtime( true ) + 3 );
+	$ashbsb_when = sprintf( '2027-05-%02d 00:00:00', $ashbsb_round );
+	$ashbsb_code = 'time_sleep_until( ' . $ashbsb_at . ' ); echo \Ashbi\Subscriptions\RenewalLock::take( 777, new DateTimeImmutable( "' . $ashbsb_when . '", new DateTimeZone( "UTC" ) ) ) ? "ASHBSB_WIN" : "ASHBSB_LOSE";';
+	$ashbsb_cmd  = 'wp eval ' . escapeshellarg( $ashbsb_code ) . ' --allow-root 2>/dev/null';
+	$ashbsb_a    = popen( $ashbsb_cmd, 'r' );
+	$ashbsb_b    = popen( $ashbsb_cmd, 'r' );
+	$ashbsb_out  = stream_get_contents( $ashbsb_a ) . stream_get_contents( $ashbsb_b );
+	pclose( $ashbsb_a );
+	pclose( $ashbsb_b );
+	ashbsb_check( 1 === substr_count( $ashbsb_out, 'ASHBSB_WIN' ) && 1 === substr_count( $ashbsb_out, 'ASHBSB_LOSE' ), "round $ashbsb_round: one winner, got " . $ashbsb_out );
+}
 
 echo "OK lock\n";
