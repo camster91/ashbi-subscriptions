@@ -1,0 +1,79 @@
+/* Ashbi Subscriptions: product page buy box. Uses the Ashbi UI kit tokens. */
+:where(.ashbsb-buybox) {
+	display: grid;
+	gap: 0.5rem;
+	margin: 0 0 1rem;
+	padding: 0;
+	border: 0;
+	min-inline-size: 0;
+}
+
+:where(.ashbsb-buybox__option) {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	padding: 0.75rem 0.9rem;
+	border: 1px solid var(--ashbsb-border, rgba(25, 34, 56, 0.16));
+	border-radius: var(--ashbsb-radius, 12px);
+	background: var(--ashbsb-surface, transparent);
+	cursor: pointer;
+}
+
+:where(.ashbsb-buybox__option:has(input:checked)) {
+	border-color: var(--ashbsb-accent, #2457ff);
+	box-shadow: 0 0 0 1px var(--ashbsb-accent, #2457ff);
+}
+
+:where(.ashbsb-buybox__name) {
+	flex: 1;
+	font-weight: 600;
+}
+
+:where(.ashbsb-buybox__frequencies) {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+:where(.ashbsb-buybox:has(input[value="one_time"]:checked)) :where(.ashbsb-buybox__frequencies) {
+	opacity: 0.45;
+}
+
+:where(.ashbsb-pill) {
+	position: relative;
+	display: inline-flex;
+}
+
+:where(.ashbsb-pill) input {
+	position: absolute;
+	opacity: 0;
+	inset: 0;
+	margin: 0;
+	cursor: pointer;
+}
+
+:where(.ashbsb-pill) span {
+	padding: 0.35rem 0.8rem;
+	border: 1px solid var(--ashbsb-pill-border, var(--ashbsb-border, rgba(25, 34, 56, 0.16)));
+	border-radius: var(--ashbsb-pill, 999px);
+	background: var(--ashbsb-pill-bg, transparent);
+	font-size: 0.9em;
+}
+
+:where(.ashbsb-pill) input:checked + span {
+	background: var(--ashbsb-accent, #2457ff);
+	border-color: var(--ashbsb-accent, #2457ff);
+	color: var(--ashbsb-accent-ink, #fff);
+}
+
+:where(.ashbsb-pill) input:focus-visible + span,
+:where(.ashbsb-buybox__option) input:focus-visible {
+	outline: 2px solid var(--ashbsb-focus, #2457ff);
+	outline-offset: 2px;
+}
+
+:where(.ashbsb-buybox__note) {
+	margin: 0;
+	font-size: 0.9em;
+	color: var(--ashbsb-muted, inherit);
+}

@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Ashbi\Subscriptions\Product;
 
 use Ashbi\Subscriptions\Domain\Frequency;
+use WC_Product;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -80,6 +81,43 @@ final class Plan {
 			'discount'    => (float) $discount,
 			'trial_days'  => $trial,
 		);
+	}
+
+	/**
+	 * The plan for a product, or null when the product can't be subscribed to.
+	 *
+	 * @param mixed $product A WC_Product, or anything else (returns null).
+	 */
+	public static function for_product( mixed $product ): ?self {
+		if ( ! $product instanceof WC_Product || ! $product->is_type( 'simple' ) ) {
+			return null;
+		}
+		$clean = self::sanitize(
+			array(
+				'enabled'     => (string) $product->get_meta( self::ENABLED ),
+				'frequencies' => (string) $product->get_meta( self::FREQUENCIES ),
+				'discount'    => (string) $product->get_meta( self::DISCOUNT ),
+				'trial_days'  => (string) $product->get_meta( self::TRIAL_DAYS ),
+			)
+		);
+		if ( ! $clean['enabled'] || array() === $clean['frequencies'] ) {
+			return null;
+		}
+		return new self( $clean );
+	}
+
+	/**
+	 * Write cleaned settings to a product. The caller saves the product.
+	 *
+	 * @param WC_Product $product Product.
+	 * @param array      $clean   Output of sanitize().
+	 */
+	public static function save( WC_Product $product, array $clean ): void {
+		$clean = self::sanitize( $clean );
+		$product->update_meta_data( self::ENABLED, $clean['enabled'] ? 'yes' : 'no' );
+		$product->update_meta_data( self::FREQUENCIES, implode( ',', $clean['frequencies'] ) );
+		$product->update_meta_data( self::DISCOUNT, (string) $clean['discount'] );
+		$product->update_meta_data( self::TRIAL_DAYS, (string) $clean['trial_days'] );
 	}
 
 	/**
