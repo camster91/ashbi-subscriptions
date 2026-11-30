@@ -27,6 +27,7 @@ defined( 'ABSPATH' ) || exit;
 final class StripeGateway implements Charger {
 
 	public const MIN_VERSION = '9.0.0';
+	public const OUR_INTENT  = '_ashbsb_charge_intent';
 
 	/**
 	 * Wire the hooks.
@@ -34,6 +35,7 @@ final class StripeGateway implements Charger {
 	public static function register(): void {
 		add_filter( 'wc_stripe_force_save_payment_method', array( self::class, 'force_save' ), 10, 2 );
 		add_filter( 'ashbsb_payer', array( self::class, 'payer' ), 10, 2 );
+		add_action( 'woocommerce_payment_complete', array( self::class, 'remember_card' ) );
 	}
 
 	/**
@@ -64,7 +66,11 @@ final class StripeGateway implements Charger {
 			return false;
 		}
 		$gateway = self::gateway( $method );
-		return null !== $gateway && method_exists( $gateway, 'process_subscription_payment' ) && method_exists( $gateway, 'prepare_order_source' );
+		if ( null === $gateway || ! method_exists( $gateway, 'process_subscription_payment' ) || ! method_exists( $gateway, 'prepare_order_source' ) ) {
+			return false;
+		}
+		// With Stripe's "saved cards" off, the card is never kept for later, so an automatic charge could never work.
+		return ! method_exists( $gateway, 'is_saved_cards_enabled' ) || (bool) $gateway->is_saved_cards_enabled();
 	}
 
 	/**
@@ -116,19 +122,55 @@ final class StripeGateway implements Charger {
 	 * @param WC_Order $renewal Renewal order.
 	 */
 	public static function copy_card( WC_Order $parent, WC_Order $renewal ): void {
+		self::copy_ids( $parent, $renewal );
+	}
+
+	/**
+	 * A renewal paid on the site with a Stripe card: renewals from now on use that card (and its mandate),
+	 * so a customer who replaced an expired card isn't declined again next period.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public static function remember_card( $order_id ): void {
+		$renewal = wc_get_order( (int) $order_id );
+		if ( ! $renewal instanceof WC_Order || ! class_exists( 'WC_Stripe_Order_Helper' ) || ! self::is_stripe( (string) $renewal->get_payment_method() ) ) {
+			return;
+		}
+		$parent = wc_get_order( (int) $renewal->get_meta( Subscription::PARENT ) );
+		if ( ! $parent instanceof WC_Order || '' === (string) \WC_Stripe_Order_Helper::get_instance()->get_stripe_source_id( $renewal ) ) {
+			return;
+		}
+		$parent->set_payment_method( $renewal->get_payment_method() );
+		$parent->set_payment_method_title( $renewal->get_payment_method_title() );
+		self::copy_ids( $renewal, $parent );
+	}
+
+	/**
+	 * Copy the Stripe plugin's customer, payment-method and mandate IDs between orders (IDs only, never card data).
+	 *
+	 * @param WC_Order $from Source order.
+	 * @param WC_Order $to   Target order.
+	 */
+	private static function copy_ids( WC_Order $from, WC_Order $to ): void {
 		$helper   = \WC_Stripe_Order_Helper::get_instance();
-		$customer = (string) $helper->get_stripe_customer_id( $parent );
-		$source   = (string) $helper->get_stripe_source_id( $parent );
+		$customer = (string) $helper->get_stripe_customer_id( $from );
+		$source   = (string) $helper->get_stripe_source_id( $from );
 		if ( '' === $source && method_exists( $helper, 'get_stripe_card_id' ) ) {
-			$source = (string) $helper->get_stripe_card_id( $parent );
+			$source = (string) $helper->get_stripe_card_id( $from );
 		}
 		if ( '' !== $customer ) {
-			$helper->update_stripe_customer_id( $renewal, $customer );
+			$helper->update_stripe_customer_id( $to, $customer );
 		}
 		if ( '' !== $source ) {
-			$helper->update_stripe_source_id( $renewal, $source );
+			$helper->update_stripe_source_id( $to, $source );
 		}
-		$renewal->save();
+		if ( method_exists( $helper, 'get_stripe_mandate_id' ) ) {
+			$mandate = (string) $helper->get_stripe_mandate_id( $from );
+			if ( '' !== $mandate ) {
+				$helper->update_stripe_mandate_id( $to, $mandate );
+			}
+		}
+		$to->save();
 	}
 
 	/**
@@ -143,26 +185,61 @@ final class StripeGateway implements Charger {
 		if ( null === $gateway || ! $parent instanceof WC_Order ) {
 			return self::FAILED;
 		}
+		$renewal = wc_get_order( $renewal->get_id() );
+		if ( ! $renewal instanceof WC_Order || $renewal->is_paid() ) {
+			return self::PAID;
+		}
+		if ( self::customer_paying( $renewal ) ) {
+			return self::BUSY;
+		}
 		self::copy_card( $parent, $renewal );
 
 		$needs_action = false;
+		$threw        = false;
 		$listen       = static function () use ( &$needs_action ): void {
 			$needs_action = true;
 		};
 		add_action( 'wc_gateway_stripe_process_payment_authentication_required', $listen );
 		try {
 			$gateway->process_subscription_payment( (float) $renewal->get_total(), $renewal );
+		} catch ( \Throwable $e ) {
+			$threw = true;
+			// Treated as a decline so retries and the pay link still happen; a charge that did go through
+			// is seen as paid on the next read.
+			wc_get_logger()->error( 'Renewal #' . $renewal->get_id() . ': ' . $e->getMessage(), array( 'source' => 'ashbi-subscriptions' ) );
 		} finally {
 			remove_action( 'wc_gateway_stripe_process_payment_authentication_required', $listen );
 		}
 
 		$fresh = wc_get_order( $renewal->get_id() );
+		if ( $fresh instanceof WC_Order ) {
+			$fresh->update_meta_data( self::OUR_INTENT, (string) \WC_Stripe_Order_Helper::get_instance()->get_stripe_intent_id( $fresh ) );
+			$fresh->save();
+		}
 		if ( $fresh instanceof WC_Order && $fresh->is_paid() ) {
 			return self::PAID;
+		}
+		if ( $threw ) {
+			return self::FAILED;
 		}
 		if ( $needs_action ) {
 			return self::ACTION_NEEDED;
 		}
-		return $fresh instanceof WC_Order && $fresh->has_status( 'pending' ) ? self::PENDING : self::FAILED;
+		return $fresh instanceof WC_Order && $fresh->has_status( array( 'pending', 'on-hold' ) ) ? self::PENDING : self::FAILED;
+	}
+
+	/**
+	 * Whether the customer started paying this order on the site within the last hour (a payment intent that
+	 * isn't one of ours), e.g. they are in their bank's approval screen. Charging now could take the money twice.
+	 *
+	 * @param WC_Order $renewal Renewal order.
+	 */
+	private static function customer_paying( WC_Order $renewal ): bool {
+		$intent   = (string) \WC_Stripe_Order_Helper::get_instance()->get_stripe_intent_id( $renewal );
+		$modified = $renewal->get_date_modified();
+		return '' !== $intent
+			&& (string) $renewal->get_meta( self::OUR_INTENT ) !== $intent
+			&& null !== $modified
+			&& $modified->getTimestamp() > time() - HOUR_IN_SECONDS;
 	}
 }

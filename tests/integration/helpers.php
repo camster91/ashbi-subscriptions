@@ -45,6 +45,10 @@ if ( ! function_exists( 'ashbsb_use_test_stripe' ) ) {
 			class Ashbsb_Test_Stripe_Gateway extends WC_Payment_Gateway { // phpcs:ignore
 				public static string $outcome = 'paid';
 				public static array $charged  = array();
+				public static bool $saved_cards = true;
+				public function is_saved_cards_enabled() {
+					return self::$saved_cards;
+				}
 				public function __construct() {
 					$this->id      = 'stripe_ashbsbtest';
 					$this->enabled = 'yes';
@@ -54,12 +58,19 @@ if ( ! function_exists( 'ashbsb_use_test_stripe' ) ) {
 					return (object) array( 'customer' => WC_Stripe_Order_Helper::get_instance()->get_stripe_customer_id( $order ) );
 				}
 				public function process_subscription_payment( $amount, $renewal_order, $retry = true, $previous_error = false ) {
-					self::$charged[] = array( $renewal_order->get_id(), $amount, WC_Stripe_Order_Helper::get_instance()->get_stripe_source_id( $renewal_order ) );
+					self::$charged[] = array( $renewal_order->get_id(), $amount, WC_Stripe_Order_Helper::get_instance()->get_stripe_source_id( $renewal_order ), WC_Stripe_Order_Helper::get_instance()->get_stripe_mandate_id( $renewal_order ) );
+					if ( 'throw' === self::$outcome ) {
+						throw new RuntimeException( 'unexpected Stripe error' );
+					}
+					WC_Stripe_Order_Helper::get_instance()->update_stripe_intent_id( $renewal_order, 'pi_auto_' . count( self::$charged ) );
+					$renewal_order->save();
 					if ( 'paid' === self::$outcome ) {
 						$renewal_order->payment_complete( 'ch_test' );
 					} elseif ( 'auth' === self::$outcome ) {
 						do_action( 'wc_gateway_stripe_process_payment_authentication_required', $renewal_order, null );
 						$renewal_order->update_status( 'failed', 'awaiting authentication' );
+					} elseif ( 'onhold' === self::$outcome ) {
+						$renewal_order->update_status( 'on-hold', 'Stripe charge awaiting payment' );
 					} elseif ( 'delayed' === self::$outcome ) {
 						$renewal_order->update_status( 'pending' );
 					} else {

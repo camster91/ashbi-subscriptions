@@ -244,6 +244,10 @@ final class Subscription {
 			if ( ! Status::can_move( $from, $to ) ) {
 				return false;
 			}
+			// Re-checked under the lock: a payment that just landed must not leave a paid subscription on hold.
+			if ( Status::PAST_DUE === $to && 0 === $this->unpaid_renewal_id() ) {
+				return false;
+			}
 
 			$fresh->update_meta_data( self::STATUS, $to );
 			if ( Status::is_ended( $to ) ) {

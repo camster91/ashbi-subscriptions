@@ -49,28 +49,33 @@ final class PaymentEvents {
 			as_unschedule_all_actions( 'ashbsb_retry', array( $renewal->get_id() ), Schedule::GROUP );
 		}
 
-		$sub = Subscription::get_fresh( $parent_id );
-		if ( null === $sub || Status::PAST_DUE !== $sub->status() || $sub->unpaid_renewal_id() > 0 ) {
-			return;
-		}
-		$now  = new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) );
-		$next = $sub->next_payment();
-		// Move a missed date forward first, so reactivating never queues a job for the past.
-		if ( null === $next || $next <= $now ) {
-			$from = $next ?? $now;
-			$date = $from;
-			while ( $date <= $now ) {
-				$date = $sub->frequency()->next( $date, $sub->anchor_day() );
-			}
-			$sub->set_next_payment( $date );
-		}
-		Subscription::get_fresh( $parent_id )->move_to(
-			Status::ACTIVE,
+		self::reactivate(
+			$parent_id,
 			sprintf(
 				/* translators: %d: renewal order number. */
 				__( 'renewal order #%d was paid', 'ashbi-subscriptions' ),
 				$renewal->get_id()
 			)
 		);
+	}
+
+	/**
+	 * Bring a past-due subscription with nothing unpaid back to active, moving a missed date forward first
+	 * (so reactivating never queues a job for the past). No catch-up charge. Safe to repeat.
+	 *
+	 * @param int    $sub_id Subscription ID.
+	 * @param string $note   Note for the status change.
+	 */
+	public static function reactivate( int $sub_id, string $note ): bool {
+		$sub = Subscription::get_fresh( $sub_id );
+		if ( null === $sub || Status::PAST_DUE !== $sub->status() || $sub->unpaid_renewal_id() > 0 ) {
+			return false;
+		}
+		$now  = new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) );
+		$next = $sub->next_payment();
+		if ( null === $next || $next <= $now ) {
+			Runner::advance( $sub, $next ?? $now, $now );
+		}
+		return (bool) Subscription::get_fresh( $sub_id )?->move_to( Status::ACTIVE, $note );
 	}
 }

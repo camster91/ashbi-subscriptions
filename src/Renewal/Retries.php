@@ -12,6 +12,7 @@ namespace Ashbi\Subscriptions\Renewal;
 use Ashbi\Subscriptions\Admin\Settings;
 use Ashbi\Subscriptions\Domain\Status;
 use Ashbi\Subscriptions\Mutex;
+use Ashbi\Subscriptions\Stripe\Charger;
 use Ashbi\Subscriptions\Subscription;
 use WC_Order;
 
@@ -123,7 +124,14 @@ final class Retries {
 			if ( ! $payer instanceof AutoPayer ) {
 				return;
 			}
-			AutoPayer::handle( $payer->charger()->charge( $renewal ), $renewal, $sub );
+			$outcome = $payer->charger()->charge( $renewal );
+			if ( Charger::BUSY === $outcome ) {
+				as_unschedule_all_actions( self::HOOK, array( $renewal_id ), Schedule::GROUP );
+				as_schedule_single_action( time() + HOUR_IN_SECONDS, self::HOOK, array( $renewal_id ), Schedule::GROUP );
+				$renewal->add_order_note( __( 'The customer is paying this order; the automatic retry waits an hour.', 'ashbi-subscriptions' ) );
+				return;
+			}
+			AutoPayer::handle( $outcome, $renewal, $sub );
 		} finally {
 			Mutex::release( $key );
 		}

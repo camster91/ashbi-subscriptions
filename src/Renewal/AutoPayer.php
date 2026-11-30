@@ -54,6 +54,8 @@ final class AutoPayer implements Payer {
 	 */
 	public static function handle( string $outcome, WC_Order $renewal, Subscription $sub ): void {
 		switch ( $outcome ) {
+			case Charger::BUSY:
+				return; // Retries::run tries again later.
 			case Charger::PAID:
 				return; // PaymentEvents takes it from here.
 			case Charger::ACTION_NEEDED:

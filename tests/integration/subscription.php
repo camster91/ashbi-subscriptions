@@ -91,10 +91,10 @@ ashbsb_check( 'cancelled' === $ashbsb_b->status(), 'stale b now reports cancelle
 // Another request is changing this subscription right now: wait, then give up without changing anything.
 $ashbsb_busy = $ashbsb_new( 'active', '2027-01-01 00:00:00' );
 \Ashbi\Subscriptions\Mutex::acquire( 'sub-' . $ashbsb_busy->id(), 30, 0 );
-ashbsb_check( ! $ashbsb_busy->move_to( 'past_due' ), 'move refused while another request holds the subscription' );
+ashbsb_check( ! $ashbsb_busy->move_to( 'paused' ), 'move refused while another request holds the subscription' );
 ashbsb_check( 'active' === Subscription::get( $ashbsb_busy->id() )->status(), 'status unchanged while busy' );
 \Ashbi\Subscriptions\Mutex::release( 'sub-' . $ashbsb_busy->id() );
-ashbsb_check( $ashbsb_busy->move_to( 'past_due' ), 'move works once free' );
+ashbsb_check( $ashbsb_busy->move_to( 'paused' ), 'move works once free' );
 
 // Setters.
 $ashbsb_set = $ashbsb_new( 'active', '2027-01-01 00:00:00' );

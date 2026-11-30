@@ -94,6 +94,19 @@ final class Runner {
 				}
 			}
 		}
+		// Past due with nothing unpaid: a reactivation that was missed (lock busy, or paid mid-decline).
+		$stuck = wc_get_orders(
+			array(
+				'type'       => 'shop_order',
+				'limit'      => 50,
+				'return'     => 'ids',
+				'meta_key'   => Subscription::STATUS, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- WooCommerce order query, hourly.
+				'meta_value' => Status::PAST_DUE, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- WooCommerce order query, hourly.
+			)
+		);
+		foreach ( (array) $stuck as $id ) {
+			PaymentEvents::reactivate( (int) $id, __( 'nothing is unpaid any more', 'ashbi-subscriptions' ) );
+		}
 		return $made;
 	}
 
