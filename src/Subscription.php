@@ -62,7 +62,7 @@ final class Subscription {
 			throw new InvalidArgumentException( 'Anchor day must be 1-31.' );
 		}
 		// Check the saved order, not the caller's copy, which may be out of date.
-		$saved = $order->get_id() ? wc_get_order( $order->get_id() ) : false;
+		$saved = $order->get_id() ? self::fresh_order( $order->get_id() ) : null;
 		if ( $saved instanceof WC_Order ) {
 			$order = $saved;
 		}
@@ -92,7 +92,39 @@ final class Subscription {
 	 * @return self|null Null when the order is missing, is a renewal, or is not a subscription.
 	 */
 	public static function get( int $order_id ): ?self {
+		return self::wrap( $order_id > 0 ? wc_get_order( $order_id ) : false );
+	}
+
+	/**
+	 * Like get(), but reads the order's meta straight from the database. Use it while holding a lock:
+	 * a request can hold a copy loaded before another request wrote, and wc_get_order() returns that copy.
+	 *
+	 * @param int $order_id Parent order ID.
+	 */
+	public static function get_fresh( int $order_id ): ?self {
+		return self::wrap( self::fresh_order( $order_id ) );
+	}
+
+	/**
+	 * The order with its meta re-read from the database, or null.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public static function fresh_order( int $order_id ): ?WC_Order {
 		$order = $order_id > 0 ? wc_get_order( $order_id ) : false;
+		if ( ! $order instanceof WC_Order ) {
+			return null;
+		}
+		$order->read_meta_data( true );
+		return $order;
+	}
+
+	/**
+	 * Wrap an order when it holds a subscription.
+	 *
+	 * @param mixed $order Order or false.
+	 */
+	private static function wrap( $order ): ?self {
 		if ( ! $order instanceof WC_Order ) {
 			return null;
 		}
@@ -197,8 +229,8 @@ final class Subscription {
 			return false;
 		}
 		try {
-			$fresh = wc_get_order( $this->id() );
-			if ( ! $fresh instanceof WC_Order ) {
+			$fresh = self::fresh_order( $this->id() );
+			if ( null === $fresh ) {
 				return false;
 			}
 			$this->order = $fresh;
@@ -226,6 +258,20 @@ final class Subscription {
 	 */
 	public function set_next_payment( ?DateTimeImmutable $when ): void {
 		self::write_date( $this->order, self::NEXT, $when );
+		$this->order->save();
+	}
+
+	/**
+	 * Change the day of month that monthly and yearly renewals land on.
+	 *
+	 * @param int $day 1-31.
+	 * @throws InvalidArgumentException When outside 1-31.
+	 */
+	public function set_anchor_day( int $day ): void {
+		if ( $day < 1 || $day > 31 ) {
+			throw new InvalidArgumentException( 'Anchor day must be 1-31.' );
+		}
+		$this->order->update_meta_data( self::ANCHOR, (string) $day );
 		$this->order->save();
 	}
 

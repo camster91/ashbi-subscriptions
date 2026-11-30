@@ -24,6 +24,12 @@ final class Plugin {
 		Product\AdminFields::register();
 		Product\BuyBox::register();
 		Cart\CartRules::register();
+		Checkout\OrderCapture::register();
+		Checkout\Starter::register();
+		if ( is_admin() ) {
+			Admin\OrdersList::register();
+			Admin\OrderBox::register();
+		}
 	}
 
 	/**
