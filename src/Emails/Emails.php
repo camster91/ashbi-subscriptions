@@ -26,6 +26,7 @@ final class Emails {
 		add_filter( 'woocommerce_email_classes', array( self::class, 'classes' ) );
 		add_action( 'ashbsb_renewal_reminder', array( self::class, 'reminder' ) );
 		add_action( 'ashbsb_status_changed', array( self::class, 'status_changed' ), 10, 3 );
+		add_action( 'ashbsb_action_needed', array( self::class, 'action_needed' ) );
 	}
 
 	/**
@@ -39,6 +40,7 @@ final class Emails {
 		$emails['Ashbsb_Cancelled'] = new Cancelled();
 		$emails['Ashbsb_Paused']    = new Paused();
 		$emails['Ashbsb_Failed']    = new PaymentFailed();
+		$emails['Ashbsb_Action']    = new ActionNeeded();
 		return $emails;
 	}
 
@@ -49,6 +51,15 @@ final class Emails {
 	 */
 	public static function reminder( $sub ): void {
 		self::send( 'Ashbsb_Reminder', $sub );
+	}
+
+	/**
+	 * Ask the customer to approve a renewal payment.
+	 *
+	 * @param Subscription $sub Subscription.
+	 */
+	public static function action_needed( $sub ): void {
+		self::send( 'Ashbsb_Action', $sub );
 	}
 
 	/**
