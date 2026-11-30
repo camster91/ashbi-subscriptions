@@ -108,7 +108,8 @@ ashbsb_check( 1 === count( $ashbsb_live ), 'one renewal order for the date after
 // 3. A renewal already exists for the due date: the date moves on (no stuck subscription), and the box refuses such a date.
 $ashbsb_due3 = $ashbsb_at( '-1 hour' );
 $ashbsb_s3   = $ashbsb_new( 'active', $ashbsb_due3 );
-Runner::run( $ashbsb_s3->id() );
+$ashbsb_r3 = Runner::run( $ashbsb_s3->id() );
+wc_get_order( $ashbsb_r3->get_id() )->update_status( 'processing' ); // Paid, so only the stuck date is in play.
 Subscription::get_fresh( $ashbsb_s3->id() )->set_next_payment( $ashbsb_due3 ); // As if the date had been set back onto a billed date.
 Runner::run( $ashbsb_s3->id() );
 $ashbsb_f3 = Subscription::get_fresh( $ashbsb_s3->id() );

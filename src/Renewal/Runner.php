@@ -94,6 +94,19 @@ final class Runner {
 				}
 			}
 		}
+		// Past due with nothing unpaid: a reactivation that was missed (lock busy, or paid mid-decline).
+		$stuck = wc_get_orders(
+			array(
+				'type'       => 'shop_order',
+				'limit'      => 50,
+				'return'     => 'ids',
+				'meta_key'   => Subscription::STATUS, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- WooCommerce order query, hourly.
+				'meta_value' => Status::PAST_DUE, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- WooCommerce order query, hourly.
+			)
+		);
+		foreach ( (array) $stuck as $id ) {
+			PaymentEvents::reactivate( (int) $id, __( 'nothing is unpaid any more', 'ashbi-subscriptions' ) );
+		}
 		return $made;
 	}
 
@@ -142,6 +155,20 @@ final class Runner {
 
 		if ( ! Status::is_billable( $status ) || null === $next || $next > $now ) {
 			Schedule::sync( $sub_id );
+			return null;
+		}
+
+		// An earlier renewal is still unpaid: stop here instead of stacking another one.
+		$unpaid = $sub->unpaid_renewal_id();
+		if ( $unpaid > 0 ) {
+			$sub->move_to(
+				Status::PAST_DUE,
+				sprintf(
+					/* translators: %d: renewal order number. */
+					__( 'renewal order #%d is unpaid', 'ashbi-subscriptions' ),
+					$unpaid
+				)
+			);
 			return null;
 		}
 
@@ -214,12 +241,13 @@ final class Runner {
 
 	/**
 	 * Move the next payment one period past the due date, skipping (not billing) any periods already in the past.
+	 * Also used when a past-due subscription is paid up.
 	 *
 	 * @param Subscription      $sub Subscription.
 	 * @param DateTimeImmutable $due The date just billed.
 	 * @param DateTimeImmutable $now Now.
 	 */
-	private static function advance( Subscription $sub, DateTimeImmutable $due, DateTimeImmutable $now ): void {
+	public static function advance( Subscription $sub, DateTimeImmutable $due, DateTimeImmutable $now ): void {
 		$next    = $sub->frequency()->next( $due, $sub->anchor_day() );
 		$skipped = array();
 		while ( $next <= $now && count( $skipped ) < 400 ) {

@@ -1,0 +1,245 @@
+<?php
+/**
+ * The only code that touches the official WooCommerce Stripe plugin.
+ *
+ * @package AshbiSubscriptions
+ */
+
+declare( strict_types=1 );
+
+namespace Ashbi\Subscriptions\Stripe;
+
+use Ashbi\Subscriptions\Cart\CartRules;
+use Ashbi\Subscriptions\Checkout\OrderCapture;
+use Ashbi\Subscriptions\Renewal\AutoPayer;
+use Ashbi\Subscriptions\Renewal\Payer;
+use Ashbi\Subscriptions\Subscription;
+use WC_Cart;
+use WC_Order;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Uses the Stripe plugin's own renewal method, so its payment intents, mandates, locks and errors apply.
+ * Only the plugin's customer and payment-method IDs are copied between orders; no card data passes through here.
+ * When the plugin is missing, too old, or changed, renewals fall back to manual payment.
+ */
+final class StripeGateway implements Charger {
+
+	public const MIN_VERSION = '9.0.0';
+	public const OUR_INTENT  = '_ashbsb_charge_intent';
+
+	/**
+	 * Wire the hooks.
+	 */
+	public static function register(): void {
+		add_filter( 'wc_stripe_force_save_payment_method', array( self::class, 'force_save' ), 10, 2 );
+		add_filter( 'ashbsb_payer', array( self::class, 'payer' ), 10, 2 );
+		add_action( 'woocommerce_payment_complete', array( self::class, 'remember_card' ) );
+	}
+
+	/**
+	 * Whether a Stripe plugin version is supported.
+	 *
+	 * @param string $version Version.
+	 */
+	public static function supports_version( string $version ): bool {
+		return version_compare( $version, self::MIN_VERSION, '>=' );
+	}
+
+	/**
+	 * Whether a payment method ID belongs to the Stripe plugin.
+	 *
+	 * @param string $method Payment method ID.
+	 */
+	public static function is_stripe( string $method ): bool {
+		return 'stripe' === $method || 0 === strpos( $method, 'stripe_' );
+	}
+
+	/**
+	 * Whether renewals for this payment method can be charged automatically.
+	 *
+	 * @param string $method Payment method ID.
+	 */
+	public static function available( string $method ): bool {
+		if ( ! defined( 'WC_STRIPE_VERSION' ) || ! self::supports_version( (string) WC_STRIPE_VERSION ) || ! self::is_stripe( $method ) || ! class_exists( 'WC_Stripe_Order_Helper' ) ) {
+			return false;
+		}
+		$gateway = self::gateway( $method );
+		if ( null === $gateway || ! method_exists( $gateway, 'process_subscription_payment' ) || ! method_exists( $gateway, 'prepare_order_source' ) ) {
+			return false;
+		}
+		// With Stripe's "saved cards" off, the card is never kept for later, so an automatic charge could never work.
+		return ! method_exists( $gateway, 'is_saved_cards_enabled' ) || (bool) $gateway->is_saved_cards_enabled();
+	}
+
+	/**
+	 * The registered gateway object, or null.
+	 *
+	 * @param string $method Payment method ID.
+	 */
+	private static function gateway( string $method ): ?object {
+		$gateways = function_exists( 'WC' ) && WC()->payment_gateways() ? WC()->payment_gateways()->payment_gateways() : array();
+		return isset( $gateways[ $method ] ) && is_object( $gateways[ $method ] ) ? $gateways[ $method ] : null;
+	}
+
+	/**
+	 * Ask the Stripe plugin to save the card when the order (or, before an order exists, the cart) has a subscription.
+	 *
+	 * @param bool       $save     Current value.
+	 * @param int|string $order_id Order ID, if any.
+	 */
+	public static function force_save( $save, $order_id = null ): bool {
+		if ( $save ) {
+			return true;
+		}
+		$order = $order_id ? wc_get_order( (int) $order_id ) : false;
+		if ( $order instanceof WC_Order ) {
+			return null !== OrderCapture::frequency_of( $order );
+		}
+		$cart = function_exists( 'WC' ) ? WC()->cart : null;
+		return $cart instanceof WC_Cart && CartRules::has_subscription( $cart );
+	}
+
+	/**
+	 * Choose automatic payment for Stripe subscriptions.
+	 *
+	 * @param Payer        $payer Current payer.
+	 * @param Subscription $sub   Subscription.
+	 */
+	public static function payer( $payer, $sub ) {
+		if ( $sub instanceof Subscription && self::available( (string) $sub->order()->get_payment_method() ) ) {
+			$charger = apply_filters( 'ashbsb_charger', new self(), $sub );
+			return new AutoPayer( $charger instanceof Charger ? $charger : new self() );
+		}
+		return $payer;
+	}
+
+	/**
+	 * Copy the saved card (the Stripe plugin's customer and payment-method IDs) from the first order.
+	 *
+	 * @param WC_Order $parent  First order.
+	 * @param WC_Order $renewal Renewal order.
+	 */
+	public static function copy_card( WC_Order $parent, WC_Order $renewal ): void {
+		self::copy_ids( $parent, $renewal );
+	}
+
+	/**
+	 * A renewal paid on the site with a Stripe card: renewals from now on use that card (and its mandate),
+	 * so a customer who replaced an expired card isn't declined again next period.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public static function remember_card( $order_id ): void {
+		$renewal = wc_get_order( (int) $order_id );
+		if ( ! $renewal instanceof WC_Order || ! class_exists( 'WC_Stripe_Order_Helper' ) || ! self::is_stripe( (string) $renewal->get_payment_method() ) ) {
+			return;
+		}
+		$parent = wc_get_order( (int) $renewal->get_meta( Subscription::PARENT ) );
+		if ( ! $parent instanceof WC_Order || '' === (string) \WC_Stripe_Order_Helper::get_instance()->get_stripe_source_id( $renewal ) ) {
+			return;
+		}
+		$parent->set_payment_method( $renewal->get_payment_method() );
+		$parent->set_payment_method_title( $renewal->get_payment_method_title() );
+		self::copy_ids( $renewal, $parent );
+	}
+
+	/**
+	 * Copy the Stripe plugin's customer, payment-method and mandate IDs between orders (IDs only, never card data).
+	 *
+	 * @param WC_Order $from Source order.
+	 * @param WC_Order $to   Target order.
+	 */
+	private static function copy_ids( WC_Order $from, WC_Order $to ): void {
+		$helper   = \WC_Stripe_Order_Helper::get_instance();
+		$customer = (string) $helper->get_stripe_customer_id( $from );
+		$source   = (string) $helper->get_stripe_source_id( $from );
+		if ( '' === $source && method_exists( $helper, 'get_stripe_card_id' ) ) {
+			$source = (string) $helper->get_stripe_card_id( $from );
+		}
+		if ( '' !== $customer ) {
+			$helper->update_stripe_customer_id( $to, $customer );
+		}
+		if ( '' !== $source ) {
+			$helper->update_stripe_source_id( $to, $source );
+		}
+		if ( method_exists( $helper, 'get_stripe_mandate_id' ) ) {
+			$mandate = (string) $helper->get_stripe_mandate_id( $from );
+			if ( '' !== $mandate ) {
+				$helper->update_stripe_mandate_id( $to, $mandate );
+			}
+		}
+		$to->save();
+	}
+
+	/**
+	 * Charge through the Stripe plugin and read what happened.
+	 *
+	 * @param WC_Order $renewal Renewal order.
+	 */
+	public function charge( WC_Order $renewal ): string {
+		$method  = (string) $renewal->get_payment_method();
+		$gateway = self::available( $method ) ? self::gateway( $method ) : null;
+		$parent  = wc_get_order( (int) $renewal->get_meta( Subscription::PARENT ) );
+		if ( null === $gateway || ! $parent instanceof WC_Order ) {
+			return self::FAILED;
+		}
+		$renewal = wc_get_order( $renewal->get_id() );
+		if ( ! $renewal instanceof WC_Order || $renewal->is_paid() ) {
+			return self::PAID;
+		}
+		if ( self::customer_paying( $renewal ) ) {
+			return self::BUSY;
+		}
+		self::copy_card( $parent, $renewal );
+
+		$needs_action = false;
+		$threw        = false;
+		$listen       = static function () use ( &$needs_action ): void {
+			$needs_action = true;
+		};
+		add_action( 'wc_gateway_stripe_process_payment_authentication_required', $listen );
+		try {
+			$gateway->process_subscription_payment( (float) $renewal->get_total(), $renewal );
+		} catch ( \Throwable $e ) {
+			$threw = true;
+			// Treated as a decline so retries and the pay link still happen; a charge that did go through
+			// is seen as paid on the next read.
+			wc_get_logger()->error( 'Renewal #' . $renewal->get_id() . ': ' . $e->getMessage(), array( 'source' => 'ashbi-subscriptions' ) );
+		} finally {
+			remove_action( 'wc_gateway_stripe_process_payment_authentication_required', $listen );
+		}
+
+		$fresh = wc_get_order( $renewal->get_id() );
+		if ( $fresh instanceof WC_Order ) {
+			$fresh->update_meta_data( self::OUR_INTENT, (string) \WC_Stripe_Order_Helper::get_instance()->get_stripe_intent_id( $fresh ) );
+			$fresh->save();
+		}
+		if ( $fresh instanceof WC_Order && $fresh->is_paid() ) {
+			return self::PAID;
+		}
+		if ( $threw ) {
+			return self::FAILED;
+		}
+		if ( $needs_action ) {
+			return self::ACTION_NEEDED;
+		}
+		return $fresh instanceof WC_Order && $fresh->has_status( array( 'pending', 'on-hold' ) ) ? self::PENDING : self::FAILED;
+	}
+
+	/**
+	 * Whether the customer started paying this order on the site within the last hour (a payment intent that
+	 * isn't one of ours), e.g. they are in their bank's approval screen. Charging now could take the money twice.
+	 *
+	 * @param WC_Order $renewal Renewal order.
+	 */
+	private static function customer_paying( WC_Order $renewal ): bool {
+		$intent   = (string) \WC_Stripe_Order_Helper::get_instance()->get_stripe_intent_id( $renewal );
+		$modified = $renewal->get_date_modified();
+		return '' !== $intent
+			&& (string) $renewal->get_meta( self::OUR_INTENT ) !== $intent
+			&& null !== $modified
+			&& $modified->getTimestamp() > time() - HOUR_IN_SECONDS;
+	}
+}

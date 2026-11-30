@@ -63,12 +63,12 @@ final class Status {
 	}
 
 	/**
-	 * Whether renewals should be charged in this status.
+	 * Whether renewals should be charged in this status. Past due is not: nothing more is charged until paid.
 	 *
 	 * @param string $status Status.
 	 */
 	public static function is_billable( string $status ): bool {
-		return in_array( $status, array( self::TRIAL, self::ACTIVE, self::PAST_DUE ), true );
+		return in_array( $status, array( self::TRIAL, self::ACTIVE ), true );
 	}
 
 	/**

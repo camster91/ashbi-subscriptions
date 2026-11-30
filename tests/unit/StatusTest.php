@@ -31,9 +31,10 @@ final class StatusTest extends TestCase {
 			self::assertTrue( Status::is_ended( $e ) );
 			self::assertFalse( Status::is_billable( $e ) );
 		}
-		foreach ( array( 'trial', 'active', 'past_due' ) as $b ) {
+		foreach ( array( 'trial', 'active' ) as $b ) {
 			self::assertTrue( Status::is_billable( $b ) );
 		}
+		self::assertFalse( Status::is_billable( 'past_due' ), 'past due: no more charges until paid' );
 		self::assertFalse( Status::is_billable( 'paused' ) );
 		self::assertFalse( Status::is_billable( 'pending_cancel' ) );
 		self::assertFalse( Status::can_move( 'active', 'nonsense' ) );

@@ -17,6 +17,7 @@ defined( 'ABSPATH' ) || exit;
 final class Settings {
 
 	public const REMINDER_DAYS = 'ashbsb_reminder_days';
+	public const RETRY_DAYS    = 'ashbsb_retry_days';
 
 	/**
 	 * Wire the WooCommerce → Settings → Subscriptions tab.
@@ -26,6 +27,7 @@ final class Settings {
 		add_action( 'woocommerce_settings_tabs_ashbsb', array( self::class, 'output' ) );
 		add_action( 'woocommerce_update_options_ashbsb', array( self::class, 'save' ) );
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . self::REMINDER_DAYS, array( self::class, 'clamp_days' ) );
+		add_filter( 'woocommerce_admin_settings_sanitize_option_' . self::RETRY_DAYS, array( self::class, 'clean_retry_days' ) );
 	}
 
 	/**
@@ -63,6 +65,13 @@ final class Settings {
 				),
 			),
 			array(
+				'title'   => __( 'Failed payment retries', 'ashbi-subscriptions' ),
+				'desc'    => __( 'Days after a declined card payment to try again, separated by commas (each 1–14, up to 5). Leave empty to stop at the first decline. After the last try the subscription is on hold until the customer pays.', 'ashbi-subscriptions' ),
+				'id'      => self::RETRY_DAYS,
+				'type'    => 'text',
+				'default' => '1,3,5',
+			),
+			array(
 				'type' => 'sectionend',
 				'id'   => 'ashbsb_options',
 			),
@@ -98,5 +107,42 @@ final class Settings {
 	public static function reminder_days(): int {
 		$raw = get_option( self::REMINDER_DAYS, '3' );
 		return is_numeric( $raw ) ? max( 0, min( 14, (int) $raw ) ) : 3;
+	}
+
+	/**
+	 * Days after the first decline to retry: each 1–14, ascending, no repeats, at most 5. Default 1, 3, 5.
+	 *
+	 * @return int[]
+	 */
+	public static function retry_days(): array {
+		return self::parse_retry_days( (string) get_option( self::RETRY_DAYS, '1,3,5' ) );
+	}
+
+	/**
+	 * Clean the saved retry days.
+	 *
+	 * @param mixed $value Submitted value.
+	 */
+	public static function clean_retry_days( $value ): string {
+		return implode( ',', self::parse_retry_days( is_string( $value ) ? $value : '' ) );
+	}
+
+	/**
+	 * Parse a comma-separated list of retry days.
+	 *
+	 * @param string $raw Raw value.
+	 * @return int[]
+	 */
+	private static function parse_retry_days( string $raw ): array {
+		$days = array();
+		foreach ( explode( ',', $raw ) as $part ) {
+			$part = trim( $part );
+			if ( '' !== $part && ctype_digit( $part ) && (int) $part > 0 ) {
+				$days[] = min( 14, (int) $part );
+			}
+		}
+		$days = array_values( array_unique( $days ) );
+		sort( $days );
+		return array_slice( $days, 0, 5 );
 	}
 }

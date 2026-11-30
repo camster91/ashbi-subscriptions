@@ -244,6 +244,10 @@ final class Subscription {
 			if ( ! Status::can_move( $from, $to ) ) {
 				return false;
 			}
+			// Re-checked under the lock: a payment that just landed must not leave a paid subscription on hold.
+			if ( Status::PAST_DUE === $to && 0 === $this->unpaid_renewal_id() ) {
+				return false;
+			}
 
 			$fresh->update_meta_data( self::STATUS, $to );
 			if ( Status::is_ended( $to ) ) {
@@ -296,6 +300,19 @@ final class Subscription {
 		self::write_date( $this->order, self::PAUSE_UNTIL, $when );
 		$this->order->save();
 		do_action( self::CHANGED, $this->id() );
+	}
+
+	/**
+	 * The newest renewal order still waiting for payment (pending, failed or on hold), or 0.
+	 */
+	public function unpaid_renewal_id(): int {
+		foreach ( $this->renewal_ids() as $id ) {
+			$order = wc_get_order( $id );
+			if ( $order instanceof WC_Order && $order->has_status( array( 'pending', 'failed', 'on-hold' ) ) ) {
+				return (int) $id;
+			}
+		}
+		return 0;
 	}
 
 	/**

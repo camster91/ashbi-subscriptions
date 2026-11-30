@@ -2,7 +2,8 @@
 	"core": null,
 	"phpVersion": "8.2",
 	"plugins": [
-		"https://downloads.wordpress.org/plugin/woocommerce.latest-stable.zip"
+		"https://downloads.wordpress.org/plugin/woocommerce.latest-stable.zip",
+		"https://downloads.wordpress.org/plugin/woocommerce-gateway-stripe.latest-stable.zip"
 	],
 	"mappings": {
 		"wp-content/plugins/ashbi-subscriptions": "."
