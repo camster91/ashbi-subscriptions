@@ -24,6 +24,7 @@ final class Plugin {
 		Product\AdminFields::register();
 		Product\BuyBox::register();
 		Cart\CartRules::register();
+		Checkout\OrderCapture::register();
 	}
 
 	/**

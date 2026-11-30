@@ -1,0 +1,84 @@
+<?php
+/**
+ * Saves the cart's subscription choice on the order at checkout (classic and block checkout).
+ *
+ * @package AshbiSubscriptions
+ */
+
+declare( strict_types=1 );
+
+namespace Ashbi\Subscriptions\Checkout;
+
+use Ashbi\Subscriptions\Cart\CartRules;
+use Ashbi\Subscriptions\Domain\Frequency;
+use WC_Cart;
+use WC_Order;
+use WC_Order_Item_Product;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Copies the frequency onto the subscription line and the agreed terms and trial onto the order,
+ * so the subscription starts with exactly what the shopper agreed to, even if the product changes later.
+ */
+final class OrderCapture {
+
+	public const LINE_FREQUENCY = '_ashbsb_frequency';
+	public const TERMS          = '_ashbsb_checkout_terms';
+	public const TRIAL          = '_ashbsb_checkout_trial';
+
+	/**
+	 * Wire the hooks.
+	 */
+	public static function register(): void {
+		add_action( 'woocommerce_checkout_create_order_line_item', array( self::class, 'line_item' ), 10, 3 );
+		add_action( 'woocommerce_checkout_create_order', array( self::class, 'order' ) );
+		add_action( 'woocommerce_store_api_checkout_update_order_meta', array( self::class, 'order' ) );
+	}
+
+	/**
+	 * Mark a subscription line with its frequency.
+	 *
+	 * @param WC_Order_Item_Product $item   Line item being created.
+	 * @param string                $key    Cart item key.
+	 * @param array                 $values Cart item.
+	 */
+	public static function line_item( $item, $key, $values ): void {
+		if ( $item instanceof WC_Order_Item_Product && is_array( $values ) && isset( $values['ashbsb']['frequency'] ) ) {
+			$item->update_meta_data( self::LINE_FREQUENCY, (string) $values['ashbsb']['frequency'] );
+		}
+	}
+
+	/**
+	 * Save the terms and trial the shopper saw. Saved with the order by WooCommerce.
+	 *
+	 * @param WC_Order $order Order being created.
+	 */
+	public static function order( $order ): void {
+		$cart = function_exists( 'WC' ) ? WC()->cart : null;
+		if ( ! $order instanceof WC_Order || ! $cart instanceof WC_Cart || ! CartRules::has_subscription( $cart ) ) {
+			return;
+		}
+		$order->update_meta_data( self::TERMS, CartRules::terms_for_cart( $cart ) );
+		$order->update_meta_data( self::TRIAL, (string) (int) CartRules::trial_of( $cart ) );
+	}
+
+	/**
+	 * The subscription frequency key saved on an order's lines, or null.
+	 *
+	 * @param WC_Order $order Order.
+	 */
+	public static function frequency_of( WC_Order $order ): ?string {
+		foreach ( $order->get_items() as $item ) {
+			$key = (string) $item->get_meta( self::LINE_FREQUENCY );
+			if ( '' !== $key ) {
+				try {
+					return Frequency::from_key( $key )->key();
+				} catch ( \InvalidArgumentException $e ) {
+					return null;
+				}
+			}
+		}
+		return null;
+	}
+}

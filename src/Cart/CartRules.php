@@ -260,16 +260,14 @@ final class CartRules {
 	}
 
 	/**
-	 * Terms above the Place order button on the classic checkout.
+	 * The terms sentence for the whole cart, or '' without a subscription. Shown at checkout and saved on the order.
+	 *
+	 * @param WC_Cart $cart Cart.
 	 */
-	public static function print_checkout_terms(): void {
-		$cart = function_exists( 'WC' ) ? WC()->cart : null;
-		if ( ! $cart instanceof WC_Cart ) {
-			return;
-		}
+	public static function terms_for_cart( WC_Cart $cart ): string {
 		$key = self::frequency_of( $cart );
 		if ( null === $key ) {
-			return;
+			return '';
 		}
 		$total = 0.0;
 		$ships = false;
@@ -281,10 +279,18 @@ final class CartRules {
 			$ships  = $ships || ( wc_shipping_enabled() && $item['data'] instanceof WC_Product && $item['data']->needs_shipping() );
 		}
 		$trial = (int) self::trial_of( $cart ); // check_cart() makes sure every subscription line has the same trial.
-		printf(
-			'<p class="ashbsb-terms">%s</p>',
-			esc_html( Terms::sentence( self::plain_price( $total ), Frequency::from_key( $key ), $trial, $ships ) )
-		);
+		return Terms::sentence( self::plain_price( $total ), Frequency::from_key( $key ), $trial, $ships );
+	}
+
+	/**
+	 * Terms above the Place order button on the classic checkout.
+	 */
+	public static function print_checkout_terms(): void {
+		$cart  = function_exists( 'WC' ) ? WC()->cart : null;
+		$terms = $cart instanceof WC_Cart ? self::terms_for_cart( $cart ) : '';
+		if ( '' !== $terms ) {
+			printf( '<p class="ashbsb-terms">%s</p>', esc_html( $terms ) );
+		}
 	}
 
 	/**
