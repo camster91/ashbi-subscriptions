@@ -61,6 +61,11 @@ $ashbsb_t = Starter::maybe_start( $ashbsb_order( '1_month', 14, -1, 'processing'
 ashbsb_check( 'trial' === $ashbsb_t->status(), 'trial status' );
 ashbsb_check( '2027-02-14 10:00:00' === $ashbsb_t->trial_end()->format( 'Y-m-d H:i:s' ) && '2027-02-14 10:00:00' === $ashbsb_t->next_payment()->format( 'Y-m-d H:i:s' ), 'trial ends and first renewal after 14 days' );
 
+// Trial: the schedule follows the trial end, so the second charge is one full period after the first.
+$ashbsb_t5 = Starter::maybe_start( $ashbsb_order( '1_month', 14, -1, 'processing' )->get_id(), new DateTimeImmutable( '2027-01-05 10:00:00', $ashbsb_utc ) );
+ashbsb_check( 19 === $ashbsb_t5->anchor_day(), 'trial anchor is the trial end day, got ' . $ashbsb_t5->anchor_day() );
+ashbsb_check( '2027-02-19 10:00:00' === $ashbsb_t5->frequency()->next( $ashbsb_t5->next_payment(), $ashbsb_t5->anchor_day() )->format( 'Y-m-d H:i:s' ), 'second charge a month after the first' );
+
 // Review Focus 1: payment_complete and the status change in one request, plus a repeated webhook.
 $ashbsb_p = $ashbsb_order( '2_week' );
 $ashbsb_p->payment_complete( 'txn_1' );
@@ -93,6 +98,35 @@ $ashbsb_ren->update_status( 'processing' );
 ashbsb_check( null === Subscription::get( $ashbsb_ren->get_id() ) && null === Starter::maybe_start( $ashbsb_ren->get_id() ), 'renewal order never starts a subscription' );
 ashbsb_check( null === Starter::maybe_start( $ashbsb_order( '2_week' )->get_id() ), 'pending order not started' );
 ashbsb_check( null === Starter::maybe_start( 999999999 ), 'missing order' );
+
+// Cancelling or refunding the first order ends the subscription.
+foreach ( array( 'cancelled', 'refunded' ) as $ashbsb_end ) {
+	$ashbsb_e = $ashbsb_order( '2_week' );
+	$ashbsb_e->update_status( 'processing' );
+	ashbsb_check( 'active' === Subscription::get( $ashbsb_e->get_id() )->status(), "$ashbsb_end case: active first" );
+	wc_get_order( $ashbsb_e->get_id() )->update_status( $ashbsb_end );
+	ashbsb_check( 'cancelled' === Subscription::get( $ashbsb_e->get_id() )->status(), "first order $ashbsb_end: subscription cancelled" );
+}
+
+// Another plugin's hook throwing while the subscription starts must not break the payment response.
+$ashbsb_boom_order = $ashbsb_order( '2_week', 0, -1, 'processing' );
+$ashbsb_boom       = static function () {
+	static $ashbsb_fired = false;
+	if ( ! $ashbsb_fired ) {
+		$ashbsb_fired = true;
+		throw new InvalidArgumentException( 'boom from another plugin' );
+	}
+};
+add_action( 'woocommerce_order_note_added', $ashbsb_boom );
+$ashbsb_threw = false;
+try {
+	Starter::maybe_start( $ashbsb_boom_order->get_id() );
+} catch ( Throwable $e ) {
+	$ashbsb_threw = true;
+}
+remove_action( 'woocommerce_order_note_added', $ashbsb_boom );
+ashbsb_check( ! $ashbsb_threw, 'errors while starting are caught' );
+ashbsb_check( 1 === $ashbsb_count( $ashbsb_boom_order->get_id(), 'could not be started' ), 'the owner gets a note' );
 
 // Terms shown on the order details page, escaped.
 ob_start();

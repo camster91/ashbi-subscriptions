@@ -62,7 +62,28 @@ $ashbsb_msgs      = OrderBox::apply( Subscription::get( $ashbsb_d->id() ), '', $
 ashbsb_check( '2099-02-15 15:00:00' === Subscription::get( $ashbsb_d->id() )->next_payment()->format( 'Y-m-d H:i:s' ) && array() !== $ashbsb_msgs, 'past date refused' );
 OrderBox::apply( Subscription::get( $ashbsb_d->id() ), '', '2099-13-45' );
 ashbsb_check( '2099-02-15 15:00:00' === Subscription::get( $ashbsb_d->id() )->next_payment()->format( 'Y-m-d H:i:s' ), 'invalid date refused' );
+// Moving a monthly date moves its day of month too.
+$ashbsb_mo = $ashbsb_new( 'active', '2099-01-31 15:00:00' );
+OrderBox::apply( $ashbsb_mo, '', '2099-02-15' );
+$ashbsb_mo = Subscription::get( $ashbsb_mo->id() );
+ashbsb_check( 15 === $ashbsb_mo->anchor_day(), 'anchor follows the new date, got ' . $ashbsb_mo->anchor_day() );
+ashbsb_check( '2099-03-15' === $ashbsb_mo->frequency()->next( $ashbsb_mo->next_payment(), $ashbsb_mo->anchor_day() )->format( 'Y-m-d' ), 'then bills on the 15th' );
 update_option( 'timezone_string', '' );
+
+// A stale box (date shown before something else moved the next payment) doesn't move it back.
+$ashbsb_st = $ashbsb_new( 'active', '2099-01-31 15:00:00' );
+$ashbsb_st->set_next_payment( new DateTimeImmutable( '2099-03-31 15:00:00', $ashbsb_utc ) ); // e.g. a renewal ran meanwhile.
+$_POST = array( 'ashbsb_next_date' => '2099-01-31', 'ashbsb_next_date_shown' => '2099-01-31', 'ashbsb_box_nonce' => wp_create_nonce( 'ashbsb_box_' . $ashbsb_st->id() ) );
+OrderBox::save( $ashbsb_st->id() );
+ashbsb_check( '2099-03-31 15:00:00' === Subscription::get( $ashbsb_st->id() )->next_payment()->format( 'Y-m-d H:i:s' ), 'unchanged date field leaves the newer next payment alone' );
+$_POST = array( 'ashbsb_next_date' => '2099-04-10', 'ashbsb_next_date_shown' => '2099-01-31', 'ashbsb_box_nonce' => wp_create_nonce( 'ashbsb_box_' . $ashbsb_st->id() ) );
+OrderBox::save( $ashbsb_st->id() );
+ashbsb_check( '2099-04-10' === Subscription::get( $ashbsb_st->id() )->next_payment()->format( 'Y-m-d' ), 'an edited date is applied' );
+$_POST = array();
+ashbsb_check( false !== strpos( OrderBox::html( wc_get_order( $ashbsb_st->id() ) ), 'name="ashbsb_next_date_shown"' ), 'box carries the shown date' );
+
+// A free trial offers no "Resume".
+ashbsb_check( false === strpos( OrderBox::html( wc_get_order( $ashbsb_new( 'trial' )->id() ) ), 'value="resume"' ), 'trial: no resume' );
 
 // Review Focus 5: save() needs the box nonce and the capability.
 $ashbsb_s = $ashbsb_new();

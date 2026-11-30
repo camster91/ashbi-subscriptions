@@ -33,6 +33,8 @@ final class Starter {
 		add_action( 'woocommerce_payment_complete', array( self::class, 'on_paid' ) );
 		add_action( 'woocommerce_order_status_processing', array( self::class, 'on_paid' ) );
 		add_action( 'woocommerce_order_status_completed', array( self::class, 'on_paid' ) );
+		add_action( 'woocommerce_order_status_cancelled', array( self::class, 'on_first_order_ended' ) );
+		add_action( 'woocommerce_order_status_refunded', array( self::class, 'on_first_order_ended' ) );
 		add_action( 'woocommerce_order_details_after_order_table', array( self::class, 'show_terms' ) );
 	}
 
@@ -67,9 +69,10 @@ final class Starter {
 			return null; // Another request is starting it right now.
 		}
 		try {
-			$order    = wc_get_order( $order_id );
-			$existing = Subscription::get( $order_id );
-			if ( null !== $existing || ! $order instanceof WC_Order ) {
+			// Read from the database: another request may have started it since this one loaded the order.
+			$order    = Subscription::fresh_order( $order_id );
+			$existing = Subscription::get_fresh( $order_id );
+			if ( null !== $existing || null === $order ) {
 				return $existing;
 			}
 			if ( $order->get_customer_id() <= 0 ) {
@@ -81,6 +84,19 @@ final class Starter {
 				return null;
 			}
 			return self::start( $order, $now ?? new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) ) );
+		} catch ( \Throwable $e ) {
+			// Never break the payment response: the shopper has already paid. Tell the owner instead.
+			try {
+				$note = wc_get_order( $order_id );
+				if ( $note instanceof WC_Order ) {
+					$note->add_order_note( __( 'The subscription could not be started. Check this order and start it again by changing its status.', 'ashbi-subscriptions' ) );
+				}
+			} catch ( \Throwable $ignored ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- the log below still records it.
+			}
+			if ( function_exists( 'wc_get_logger' ) ) {
+				wc_get_logger()->error( 'Subscription start failed for order ' . $order_id . ': ' . $e->getMessage(), array( 'source' => 'ashbi-subscriptions' ) );
+			}
+			return null;
 		} finally {
 			Mutex::release( $key );
 		}
@@ -95,15 +111,28 @@ final class Starter {
 	private static function start( WC_Order $order, DateTimeImmutable $now ): Subscription {
 		$now       = $now->setTimezone( new DateTimeZone( 'UTC' ) );
 		$frequency = Frequency::from_key( (string) OrderCapture::frequency_of( $order ) );
-		$anchor    = (int) $now->format( 'j' );
 		$trial     = max( 0, (int) $order->get_meta( OrderCapture::TRIAL ) );
 		$terms     = (string) $order->get_meta( OrderCapture::TERMS );
 
 		if ( $trial > 0 ) {
+			// The first charge is at the trial end, so the schedule follows that day.
 			$trial_end = $now->modify( '+' . $trial . ' days' );
-			return Subscription::start( $order, $frequency, $anchor, Status::TRIAL, $trial_end, $terms, $trial_end );
+			return Subscription::start( $order, $frequency, (int) $trial_end->format( 'j' ), Status::TRIAL, $trial_end, $terms, $trial_end );
 		}
+		$anchor = (int) $now->format( 'j' );
 		return Subscription::start( $order, $frequency, $anchor, Status::ACTIVE, $frequency->next( $now, $anchor ), $terms );
+	}
+
+	/**
+	 * The first order was cancelled or refunded: end its subscription so it is never charged again.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public static function on_first_order_ended( $order_id ): void {
+		$sub = Subscription::get_fresh( (int) $order_id );
+		if ( null !== $sub && ! Status::is_ended( $sub->status() ) ) {
+			$sub->move_to( Status::CANCELLED, __( 'the first order was cancelled or refunded', 'ashbi-subscriptions' ) );
+		}
 	}
 
 	/**

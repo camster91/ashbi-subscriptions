@@ -126,6 +126,9 @@ final class OrderBox {
 		);
 		$options = '';
 		foreach ( self::ACTIONS as $action => $to ) {
+			if ( 'resume' === $action && Status::TRIAL === $sub->status() ) {
+				continue; // A trial isn't paused; "resume" would silently end it.
+			}
 			if ( Status::can_move( $sub->status(), $to ) ) {
 				$options .= '<option value="' . esc_attr( $action ) . '">' . esc_html( $labels[ $action ] ) . '</option>';
 			}
@@ -135,8 +138,10 @@ final class OrderBox {
 			$out .= '<p><label for="ashbsb_action">' . esc_html__( 'Change', 'ashbi-subscriptions' ) . '</label><br><select id="ashbsb_action" name="ashbsb_action"><option value="">' . esc_html__( 'No change', 'ashbi-subscriptions' ) . '</option>' . $options . '</select></p>';
 		}
 		$next  = $sub->next_payment();
+		$shown = null !== $next ? wp_date( 'Y-m-d', $next->getTimestamp() ) : '';
+		$out  .= '<input type="hidden" name="ashbsb_next_date_shown" value="' . esc_attr( (string) $shown ) . '">';
 		$out  .= '<p><label for="ashbsb_next_date">' . esc_html__( 'Next payment date', 'ashbi-subscriptions' ) . '</label><br>';
-		$out  .= '<input type="date" id="ashbsb_next_date" name="ashbsb_next_date" value="' . esc_attr( null !== $next ? wp_date( 'Y-m-d', $next->getTimestamp() ) : '' ) . '" min="' . esc_attr( wp_date( 'Y-m-d' ) ) . '"></p>';
+		$out  .= '<input type="date" id="ashbsb_next_date" name="ashbsb_next_date" value="' . esc_attr( (string) $shown ) . '" min="' . esc_attr( wp_date( 'Y-m-d' ) ) . '"></p>';
 		$out  .= '<p class="description">' . esc_html__( 'Saved when you update the order.', 'ashbi-subscriptions' ) . '</p>';
 		return $out;
 	}
@@ -159,9 +164,10 @@ final class OrderBox {
 		$action = isset( $_POST['ashbsb_action'] ) && is_string( $_POST['ashbsb_action'] ) ? sanitize_key( wp_unslash( $_POST['ashbsb_action'] ) ) : '';
 		$date   = isset( $_POST['ashbsb_next_date'] ) && is_string( $_POST['ashbsb_next_date'] ) ? sanitize_text_field( wp_unslash( $_POST['ashbsb_next_date'] ) ) : '';
 
-		// Only send the date if it was actually changed in the box.
-		$current = $sub->next_payment();
-		if ( null !== $current && wp_date( 'Y-m-d', $current->getTimestamp() ) === $date ) {
+		// Only apply the date when it was edited in the box. Comparing with what the box showed (not with what is
+		// saved now) keeps a stale box from moving back a date that changed after the page was opened.
+		$shown = isset( $_POST['ashbsb_next_date_shown'] ) && is_string( $_POST['ashbsb_next_date_shown'] ) ? sanitize_text_field( wp_unslash( $_POST['ashbsb_next_date_shown'] ) ) : '';
+		if ( $shown === $date ) {
 			$date = '';
 		}
 		foreach ( self::apply( $sub, $action, $date ) as $message ) {
@@ -215,7 +221,7 @@ final class OrderBox {
 	 * @return string A problem, or '' when applied.
 	 */
 	private static function set_next_date( Subscription $sub, string $date, string $by ): string {
-		$fresh = Subscription::get( $sub->id() );
+		$fresh = Subscription::get_fresh( $sub->id() );
 		if ( null === $fresh || Status::is_ended( $fresh->status() ) ) {
 			return __( 'This subscription has ended, so its next payment date can’t be changed.', 'ashbi-subscriptions' );
 		}
@@ -230,7 +236,11 @@ final class OrderBox {
 		$current = $fresh->next_payment();
 		$time    = null !== $current ? $current->setTimezone( $tz )->format( 'H:i:s' ) : '09:00:00';
 		$local   = new DateTimeImmutable( $date . ' ' . $time, $tz );
-		$fresh->set_next_payment( $local->setTimezone( new DateTimeZone( 'UTC' ) ) );
+		$utc = $local->setTimezone( new DateTimeZone( 'UTC' ) );
+		$fresh->set_next_payment( $utc );
+		if ( 'week' !== $fresh->frequency()->unit ) {
+			$fresh->set_anchor_day( (int) $utc->format( 'j' ) ); // Later renewals follow the new day of the month.
+		}
 		$fresh->order()->add_order_note(
 			sprintf(
 				/* translators: 1: new date, 2: who changed it. */
