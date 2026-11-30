@@ -26,6 +26,9 @@ final class Plugin {
 		Cart\CartRules::register();
 		Checkout\OrderCapture::register();
 		Checkout\Starter::register();
+		if ( is_admin() ) {
+			Admin\OrdersList::register();
+		}
 	}
 
 	/**
