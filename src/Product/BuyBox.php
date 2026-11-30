@@ -62,6 +62,9 @@ final class BuyBox {
 	public static function html( WC_Product $product, Plan $plan ): string {
 		$base      = (float) $product->get_price();
 		$sub_price = $plan->price( $base, wc_get_price_decimals() );
+		// Shown the way WooCommerce shows this product's price (with or without tax).
+		$base_shown = (float) wc_get_price_to_display( $product );
+		$sub_shown  = (float) wc_get_price_to_display( $product, array( 'price' => $sub_price ) );
 		$discount  = $plan->discount();
 
 		if ( $discount > 0 ) {
@@ -75,9 +78,10 @@ final class BuyBox {
 		}
 
 		$out  = '<fieldset class="ashbsb-ui ashbsb-buybox" data-ashbsb-look="minimal">';
+		$out .= '<input type="hidden" name="ashbsb_product" value="' . esc_attr( (string) $product->get_id() ) . '">';
 		$out .= '<legend class="screen-reader-text">' . esc_html__( 'How would you like to buy?', 'ashbi-subscriptions' ) . '</legend>';
-		$out .= '<label class="ashbsb-buybox__option"><input type="radio" name="ashbsb_purchase" value="one_time" checked> <span class="ashbsb-buybox__name">' . esc_html__( 'One-time purchase', 'ashbi-subscriptions' ) . '</span> <span class="ashbsb-buybox__price">' . wp_kses_post( wc_price( $base ) ) . '</span></label>';
-		$out .= '<label class="ashbsb-buybox__option"><input type="radio" name="ashbsb_purchase" value="subscribe"> <span class="ashbsb-buybox__name">' . esc_html( $sub_label ) . '</span> <span class="ashbsb-buybox__price">' . wp_kses_post( wc_price( $sub_price ) ) . '</span></label>';
+		$out .= '<label class="ashbsb-buybox__option"><input type="radio" name="ashbsb_purchase" value="one_time" checked> <span class="ashbsb-buybox__name">' . esc_html__( 'One-time purchase', 'ashbi-subscriptions' ) . '</span> <span class="ashbsb-buybox__price">' . wp_kses_post( wc_price( $base_shown ) ) . '</span></label>';
+		$out .= '<label class="ashbsb-buybox__option"><input type="radio" name="ashbsb_purchase" value="subscribe"> <span class="ashbsb-buybox__name">' . esc_html( $sub_label ) . '</span> <span class="ashbsb-buybox__price">' . wp_kses_post( wc_price( $sub_shown ) ) . '</span></label>';
 		$out .= '<div class="ashbsb-buybox__frequencies" role="radiogroup" aria-label="' . esc_attr__( 'How often', 'ashbi-subscriptions' ) . '">';
 		$first = true;
 		foreach ( $plan->frequencies() as $frequency ) {

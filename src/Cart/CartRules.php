@@ -32,6 +32,9 @@ final class CartRules {
 		add_action( 'woocommerce_check_cart_items', array( self::class, 'check_cart' ) );
 		add_filter( 'woocommerce_get_item_data', array( self::class, 'item_data' ), 10, 2 );
 		add_filter( 'woocommerce_checkout_registration_required', array( self::class, 'registration_required' ) );
+		add_filter( 'woocommerce_checkout_registration_enabled', array( self::class, 'registration_required' ) );
+		add_filter( 'woocommerce_add_cart_item', array( self::class, 'price_item' ), 20 );
+		add_filter( 'woocommerce_get_cart_item_from_session', array( self::class, 'price_item' ), 20 );
 		add_action( 'woocommerce_review_order_before_submit', array( self::class, 'print_checkout_terms' ) );
 	}
 
@@ -50,11 +53,13 @@ final class CartRules {
 			unset( $data['ashbsb_frequency'] );
 		} else {
 			// phpcs:disable WordPress.Security.NonceVerification.Missing -- WooCommerce's public add-to-cart form has no nonce; every value is checked against the product's own plan below.
-			$purchase = isset( $_POST['ashbsb_purchase'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['ashbsb_purchase'] ) ) : '';
-			if ( 'subscribe' !== $purchase ) {
+			// The buy box names its own product, so other items added in the same request (gifts, bundles) are never touched.
+			$owner    = isset( $_POST['ashbsb_product'] ) && is_string( $_POST['ashbsb_product'] ) ? absint( $_POST['ashbsb_product'] ) : 0;
+			$purchase = isset( $_POST['ashbsb_purchase'] ) && is_string( $_POST['ashbsb_purchase'] ) ? sanitize_text_field( wp_unslash( $_POST['ashbsb_purchase'] ) ) : '';
+			if ( $owner !== $product_id || 'subscribe' !== $purchase ) {
 				return $data;
 			}
-			$key = isset( $_POST['ashbsb_frequency'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['ashbsb_frequency'] ) ) : '';
+			$key = isset( $_POST['ashbsb_frequency'] ) && is_string( $_POST['ashbsb_frequency'] ) ? sanitize_text_field( wp_unslash( $_POST['ashbsb_frequency'] ) ) : '';
 			// phpcs:enable WordPress.Security.NonceVerification.Missing
 		}
 
@@ -75,6 +80,11 @@ final class CartRules {
 					)
 				)
 			);
+		}
+
+		$trial = $cart instanceof WC_Cart ? self::trial_of( $cart ) : null;
+		if ( null !== $trial && $trial !== $plan->trial_days() ) {
+			throw new Exception( esc_html__( 'Your cart already has a subscription with a different free trial. Check out first, then start the other one.', 'ashbi-subscriptions' ) );
 		}
 
 		$data['ashbsb'] = array( 'frequency' => $key );
@@ -105,23 +115,48 @@ final class CartRules {
 	}
 
 	/**
+	 * Free trial days of the cart's subscription items (first found), or null without a subscription.
+	 *
+	 * @param WC_Cart $cart Cart.
+	 */
+	public static function trial_of( WC_Cart $cart ): ?int {
+		foreach ( $cart->get_cart() as $item ) {
+			if ( isset( $item['ashbsb']['frequency'] ) ) {
+				$plan = Plan::for_product( wc_get_product( (int) $item['product_id'] ) );
+				return $plan ? $plan->trial_days() : 0;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Set subscribe prices. Always starts from a freshly loaded product, so repeated runs never compound.
 	 *
 	 * @param WC_Cart $cart Cart.
 	 */
 	public static function apply_prices( WC_Cart $cart ): void {
 		foreach ( $cart->get_cart() as $item ) {
-			if ( ! isset( $item['ashbsb']['frequency'], $item['data'] ) || ! $item['data'] instanceof WC_Product ) {
-				continue;
-			}
-			$fresh = wc_get_product( (int) $item['product_id'] );
-			$plan  = Plan::for_product( $fresh );
-			if ( null === $plan ) {
-				continue; // check_cart() blocks checkout for this item.
-			}
-			$price = $plan->trial_days() > 0 ? 0.0 : $plan->price( (float) $fresh->get_price(), wc_get_price_decimals() );
-			$item['data']->set_price( $price );
+			self::price_item( $item );
 		}
+	}
+
+	/**
+	 * Set one cart line's subscribe price. Also runs when a line is added and when the cart is rebuilt
+	 * from the session, so mini-carts show the right price before totals are calculated.
+	 *
+	 * @param array $item Cart item.
+	 * @return array The same item.
+	 */
+	public static function price_item( $item ) {
+		if ( ! is_array( $item ) || ! isset( $item['ashbsb']['frequency'], $item['data'] ) || ! $item['data'] instanceof WC_Product ) {
+			return $item;
+		}
+		$fresh = wc_get_product( (int) $item['product_id'] );
+		$plan  = Plan::for_product( $fresh );
+		if ( null !== $plan ) { // Without a plan the line keeps its base price and check_cart() blocks checkout.
+			$item['data']->set_price( $plan->trial_days() > 0 ? 0.0 : $plan->price( (float) $fresh->get_price(), wc_get_price_decimals() ) );
+		}
+		return $item;
 	}
 
 	/**
@@ -132,7 +167,8 @@ final class CartRules {
 		if ( ! $cart instanceof WC_Cart ) {
 			return;
 		}
-		$keys = array();
+		$keys   = array();
+		$trials = array();
 		foreach ( $cart->get_cart() as $item ) {
 			if ( ! isset( $item['ashbsb']['frequency'] ) ) {
 				continue;
@@ -141,6 +177,9 @@ final class CartRules {
 			$keys[] = $key;
 			$fresh  = wc_get_product( (int) $item['product_id'] );
 			$plan   = Plan::for_product( $fresh );
+			if ( null !== $plan ) {
+				$trials[] = $plan->trial_days();
+			}
 			if ( null === $plan || ! $plan->offers( $key ) ) {
 				wc_add_notice(
 					sprintf(
@@ -152,13 +191,17 @@ final class CartRules {
 				);
 			}
 		}
+		if ( count( array_unique( $trials ) ) > 1 ) {
+			wc_add_notice( esc_html__( 'Your cart has subscriptions with different free trials. Keep one, check out, then start the other one.', 'ashbi-subscriptions' ), 'error' );
+		}
 		if ( count( array_unique( $keys ) ) > 1 ) {
 			wc_add_notice( esc_html__( 'Your cart has subscriptions on different schedules. Keep one schedule, check out, then start the other one.', 'ashbi-subscriptions' ), 'error' );
 		}
 	}
 
 	/**
-	 * What one renewal of this cart line costs (ignores any free trial).
+	 * What one renewal of this cart line costs, shown the way the cart shows prices (with or without tax).
+	 * Ignores any free trial. Shipping is not included; the terms say "plus shipping" when it applies.
 	 *
 	 * @param array $cart_item Cart item.
 	 */
@@ -168,7 +211,14 @@ final class CartRules {
 		if ( null === $plan ) {
 			return 0.0;
 		}
-		return $plan->price( (float) $fresh->get_price(), wc_get_price_decimals() ) * max( 1, (int) ( $cart_item['quantity'] ?? 1 ) );
+		return (float) wc_get_price_to_display(
+			$fresh,
+			array(
+				'price'           => $plan->price( (float) $fresh->get_price(), wc_get_price_decimals() ),
+				'qty'             => max( 1, (int) ( $cart_item['quantity'] ?? 1 ) ),
+				'display_context' => 'cart',
+			)
+		);
 	}
 
 	/**
@@ -190,14 +240,17 @@ final class CartRules {
 			'value' => Terms::sentence(
 				self::plain_price( self::renewal_amount( $cart_item ) ),
 				Frequency::from_key( (string) $cart_item['ashbsb']['frequency'] ),
-				$plan->trial_days()
+				$plan->trial_days(),
+				wc_shipping_enabled() && wc_get_product( (int) $cart_item['product_id'] )->needs_shipping()
 			),
 		);
 		return $item_data;
 	}
 
 	/**
-	 * Require an account when the cart has a subscription.
+	 * Require an account, and allow creating one at checkout, when the cart has a subscription.
+	 * Used for both "registration required" and "registration enabled", so a store with sign-up at
+	 * checkout turned off can still sell a subscription to a new customer.
 	 *
 	 * @param bool $required Current value.
 	 */
@@ -219,18 +272,18 @@ final class CartRules {
 			return;
 		}
 		$total = 0.0;
-		$trial = 0;
+		$ships = false;
 		foreach ( $cart->get_cart() as $item ) {
 			if ( ( $item['ashbsb']['frequency'] ?? null ) !== $key ) {
 				continue;
 			}
 			$total += self::renewal_amount( $item );
-			$plan   = Plan::for_product( wc_get_product( (int) $item['product_id'] ) );
-			$trial  = max( $trial, $plan ? $plan->trial_days() : 0 );
+			$ships  = $ships || ( wc_shipping_enabled() && $item['data'] instanceof WC_Product && $item['data']->needs_shipping() );
 		}
+		$trial = (int) self::trial_of( $cart ); // check_cart() makes sure every subscription line has the same trial.
 		printf(
 			'<p class="ashbsb-terms">%s</p>',
-			esc_html( Terms::sentence( self::plain_price( $total ), Frequency::from_key( $key ), $trial ) )
+			esc_html( Terms::sentence( self::plain_price( $total ), Frequency::from_key( $key ), $trial, $ships ) )
 		);
 	}
 

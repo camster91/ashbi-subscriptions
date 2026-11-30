@@ -23,4 +23,9 @@ final class TermsTest extends TestCase {
 		self::assertSame( 'Free for 14 days, then $19.80 every month until you cancel.', Terms::sentence( '$19.80', Frequency::from( 'month', 1 ), 14 ) );
 		self::assertSame( 'Free for 1 day, then $5.00 every year until you cancel.', Terms::sentence( '$5.00', Frequency::from( 'year', 1 ), 1 ) );
 	}
+
+	public function test_plus_shipping(): void {
+		self::assertSame( '$19.80 plus shipping every 2 weeks until you cancel.', Terms::sentence( '$19.80', Frequency::from( 'week', 2 ), 0, true ) );
+		self::assertSame( 'Free for 14 days, then $19.80 plus shipping every month until you cancel.', Terms::sentence( '$19.80', Frequency::from( 'month', 1 ), 14, true ) );
+	}
 }

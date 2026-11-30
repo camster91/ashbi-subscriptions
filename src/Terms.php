@@ -51,9 +51,13 @@ final class Terms {
 	 * @param Frequency $frequency  Frequency.
 	 * @param int       $trial_days Free trial days (0 for none).
 	 */
-	public static function sentence( string $amount, Frequency $frequency, int $trial_days ): string {
+	public static function sentence( string $amount, Frequency $frequency, int $trial_days, bool $plus_shipping = false ): string {
 		$i18n  = function_exists( '_n' );
 		$label = self::label( $frequency );
+		if ( $plus_shipping ) {
+			/* translators: %s: price, e.g. "$19.80". */
+			$amount = sprintf( $i18n ? __( '%s plus shipping', 'ashbi-subscriptions' ) : '%s plus shipping', $amount );
+		}
 
 		if ( $trial_days > 0 ) {
 			$format = $i18n

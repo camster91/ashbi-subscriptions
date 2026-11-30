@@ -36,7 +36,7 @@
 }
 
 :where(.ashbsb-buybox:has(input[value="one_time"]:checked)) :where(.ashbsb-buybox__frequencies) {
-	opacity: 0.45;
+	display: none;
 }
 
 :where(.ashbsb-pill) {
