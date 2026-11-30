@@ -93,6 +93,7 @@ final class OrderBox {
 			__( 'Next', 'ashbi-subscriptions' )     => self::local( $sub->next_payment() ),
 			__( 'Trial ends', 'ashbi-subscriptions' ) => self::local( $sub->trial_end() ),
 			__( 'Paused until', 'ashbi-subscriptions' ) => self::local( $sub->pause_until() ),
+			__( 'Cancel reason', 'ashbi-subscriptions' ) => (string) $order->get_meta( \Ashbi\Subscriptions\Account\Actions::REASON ),
 		);
 		$out = '<dl class="ashbsb-box">';
 		foreach ( $rows as $name => $value ) {

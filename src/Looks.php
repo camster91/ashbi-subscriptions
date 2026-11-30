@@ -88,11 +88,12 @@ final class Looks {
 	}
 
 	/**
-	 * Inline CSS for a non-default accent, or ''.
+	 * Inline CSS for a non-default accent, or ''. Set on .ashbsb-ui itself: the kit declares its default
+	 * there, and a value inherited from :root would always lose to it.
 	 */
 	public static function inline_css(): string {
 		$accent = self::accent();
-		return self::DEFAULT_ACCENT === $accent ? '' : ':root{--ashbsb-accent:' . $accent . '}';
+		return self::DEFAULT_ACCENT === $accent ? '' : '.ashbsb-ui{--ashbsb-accent:' . $accent . '}';
 	}
 
 	/**

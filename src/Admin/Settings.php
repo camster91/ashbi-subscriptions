@@ -98,13 +98,15 @@ final class Settings {
 			),
 			array(
 				'title'   => __( 'Theme', 'ashbi-subscriptions' ),
+				'desc'    => __( 'Dark uses light text and no background of its own, so only pick it if your store’s background is dark.', 'ashbi-subscriptions' ),
+				'desc_tip' => true,
 				'id'      => \Ashbi\Subscriptions\Looks::THEME,
 				'type'    => 'select',
 				'default' => 'light',
 				'options' => array(
 					'light' => __( 'Light', 'ashbi-subscriptions' ),
-					'dark'  => __( 'Dark', 'ashbi-subscriptions' ),
-					'auto'  => __( 'Match the visitor’s device', 'ashbi-subscriptions' ),
+					'dark'  => __( 'Dark (for stores with a dark background)', 'ashbi-subscriptions' ),
+					'auto'  => __( 'Match the visitor’s device (for stores that switch to a dark background)', 'ashbi-subscriptions' ),
 				),
 			),
 			array(

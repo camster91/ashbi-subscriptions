@@ -41,7 +41,11 @@ ashbsb_check( 'bold' === Looks::clean_look( 'bold' ) && 'minimal' === Looks::cle
 $reset();
 ashbsb_check( '' === Looks::inline_css(), 'no inline CSS for the default accent' );
 update_option( Looks::ACCENT, '#ff6600' );
-ashbsb_check( false !== strpos( Looks::inline_css(), '--ashbsb-accent:#ff6600' ), 'inline accent: ' . Looks::inline_css() );
+ashbsb_check( 0 === strpos( Looks::inline_css(), '.ashbsb-ui{--ashbsb-accent:#ff6600' ), 'accent set on .ashbsb-ui (a :root value loses to the kit default): ' . Looks::inline_css() );
+
+// Dark is labelled for dark-background stores (it sets light text, not a background).
+$ashbsb_theme_field = current( array_filter( \Ashbi\Subscriptions\Admin\Settings::fields(), static fn( $f ) => ( $f['id'] ?? '' ) === Looks::THEME ) );
+ashbsb_check( false !== stripos( $ashbsb_theme_field['options']['dark'], 'dark background' ), 'Dark option says it is for dark backgrounds' );
 
 // Review Focus 2: buy box and account page carry the look.
 update_option( Looks::LOOK, 'bold' );

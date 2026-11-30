@@ -32,6 +32,7 @@ final class Plugin {
 		Stripe\StripeGateway::register();
 		Emails\Emails::register();
 		Admin\Settings::register();
+		Privacy::register();
 		Account\Endpoint::register();
 		Account\Handler::register();
 		if ( is_admin() ) {
