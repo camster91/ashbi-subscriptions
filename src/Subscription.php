@@ -36,6 +36,11 @@ final class Subscription {
 	private const DATE_FORMAT = 'Y-m-d H:i:s';
 
 	/**
+	 * Fired with the subscription ID after its status or dates change, so its scheduled jobs can follow.
+	 */
+	public const CHANGED = 'ashbsb_subscription_changed';
+
+	/**
 	 * Use start() or get().
 	 *
 	 * @param WC_Order $order Parent order.
@@ -81,6 +86,7 @@ final class Subscription {
 
 		/* translators: %s: the subscription terms the customer accepted. */
 		$order->add_order_note( sprintf( __( 'Subscription started: %s', 'ashbi-subscriptions' ), $terms ) );
+		do_action( self::CHANGED, (int) $order->get_id() );
 
 		return new self( $order );
 	}
@@ -240,11 +246,16 @@ final class Subscription {
 			}
 
 			$fresh->update_meta_data( self::STATUS, $to );
+			if ( Status::is_ended( $to ) ) {
+				$fresh->delete_meta_data( self::NEXT ); // Nothing is ever billed again.
+			}
 			$fresh->save();
 
 			/* translators: 1: old status, 2: new status. */
 			$text = sprintf( __( 'Subscription %1$s → %2$s', 'ashbi-subscriptions' ), $from, $to );
 			$fresh->add_order_note( '' !== $note ? $text . ' — ' . $note : $text );
+			do_action( self::CHANGED, $this->id() );
+			do_action( 'ashbsb_status_changed', $this->id(), $from, $to );
 			return true;
 		} finally {
 			Mutex::release( $key );
@@ -259,6 +270,7 @@ final class Subscription {
 	public function set_next_payment( ?DateTimeImmutable $when ): void {
 		self::write_date( $this->order, self::NEXT, $when );
 		$this->order->save();
+		do_action( self::CHANGED, $this->id() );
 	}
 
 	/**
@@ -283,6 +295,7 @@ final class Subscription {
 	public function set_pause_until( ?DateTimeImmutable $when ): void {
 		self::write_date( $this->order, self::PAUSE_UNTIL, $when );
 		$this->order->save();
+		do_action( self::CHANGED, $this->id() );
 	}
 
 	/**

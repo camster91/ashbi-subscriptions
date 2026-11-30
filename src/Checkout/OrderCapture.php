@@ -11,6 +11,7 @@ namespace Ashbi\Subscriptions\Checkout;
 
 use Ashbi\Subscriptions\Cart\CartRules;
 use Ashbi\Subscriptions\Domain\Frequency;
+use Ashbi\Subscriptions\Product\Plan;
 use WC_Cart;
 use WC_Order;
 use WC_Order_Item_Product;
@@ -26,6 +27,7 @@ final class OrderCapture {
 	public const LINE_FREQUENCY = '_ashbsb_frequency';
 	public const TERMS          = '_ashbsb_checkout_terms';
 	public const TRIAL          = '_ashbsb_checkout_trial';
+	public const UNIT_PRICE     = '_ashbsb_unit_price';
 
 	/**
 	 * Wire the hooks.
@@ -46,6 +48,14 @@ final class OrderCapture {
 	public static function line_item( $item, $key, $values ): void {
 		if ( $item instanceof WC_Order_Item_Product && is_array( $values ) && isset( $values['ashbsb']['frequency'] ) ) {
 			$item->update_meta_data( self::LINE_FREQUENCY, (string) $values['ashbsb']['frequency'] );
+			// What each renewal charges per unit (before tax), even when today's line is free for a trial.
+			$product = wc_get_product( (int) ( $values['product_id'] ?? 0 ) );
+			$plan    = Plan::for_product( $product );
+			// Stored before tax, like WooCommerce line subtotals, so tax-inclusive stores aren't taxed twice on renewal.
+			$unit    = null !== $plan
+				? (float) wc_get_price_excluding_tax( $product, array( 'price' => $plan->price( (float) $product->get_price(), wc_get_price_decimals() ) ) )
+				: (float) $item->get_subtotal() / max( 1, $item->get_quantity() );
+			$item->update_meta_data( self::UNIT_PRICE, wc_format_decimal( $unit ) );
 		}
 	}
 

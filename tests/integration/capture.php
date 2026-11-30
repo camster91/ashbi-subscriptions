@@ -69,13 +69,21 @@ foreach ( array( 'classic' => $ashbsb_classic, 'store api' => $ashbsb_store ) as
 	$ashbsb_order = $ashbsb_checkout();
 	$ashbsb_meta  = $ashbsb_lines( $ashbsb_order );
 	ashbsb_check( '2_week' === $ashbsb_meta[ $ashbsb_sub ], "$ashbsb_path: subscription line carries its frequency" );
+	foreach ( $ashbsb_order->get_items() as $ashbsb_item ) {
+		if ( $ashbsb_sub === $ashbsb_item->get_product_id() ) {
+			ashbsb_check( '19.8' === (string) $ashbsb_item->get_meta( '_ashbsb_unit_price' ), "$ashbsb_path: agreed unit price saved, got " . $ashbsb_item->get_meta( '_ashbsb_unit_price' ) );
+		}
+	}
 	ashbsb_check( '' === $ashbsb_meta[ $ashbsb_once ], "$ashbsb_path: one-time line carries none" );
 	ashbsb_check( '2_week' === OrderCapture::frequency_of( $ashbsb_order ), "$ashbsb_path: frequency_of" );
 	ashbsb_check( $ashbsb_terms === $ashbsb_order->get_meta( '_ashbsb_checkout_terms' ), "$ashbsb_path: order keeps the exact terms shown, got " . $ashbsb_order->get_meta( '_ashbsb_checkout_terms' ) );
 	ashbsb_check( '0' === (string) $ashbsb_order->get_meta( '_ashbsb_checkout_trial' ), "$ashbsb_path: no trial" );
 
 	$ashbsb_fill( array( array( $ashbsb_trial, '1_month' ) ) );
-	ashbsb_check( '14' === (string) $ashbsb_checkout()->get_meta( '_ashbsb_checkout_trial' ), "$ashbsb_path: trial days kept" );
+	$ashbsb_trial_order = $ashbsb_checkout();
+	ashbsb_check( '14' === (string) $ashbsb_trial_order->get_meta( '_ashbsb_checkout_trial' ), "$ashbsb_path: trial days kept" );
+	$ashbsb_trial_item = current( $ashbsb_trial_order->get_items() );
+	ashbsb_check( 0.0 === (float) $ashbsb_trial_item->get_total() && '22' === (string) $ashbsb_trial_item->get_meta( '_ashbsb_unit_price' ), "$ashbsb_path: trial line free today, renewal price saved" );
 
 	$ashbsb_fill( array( array( $ashbsb_once, null ) ) );
 	$ashbsb_plain = $ashbsb_checkout();

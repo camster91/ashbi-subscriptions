@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Ashbi\Subscriptions\Admin;
 
 use Ashbi\Subscriptions\Domain\Status;
+use Ashbi\Subscriptions\RenewalLock;
 use Ashbi\Subscriptions\Subscription;
 use Ashbi\Subscriptions\Terms;
 use DateTimeImmutable;
@@ -192,14 +193,17 @@ final class OrderBox {
 		$by = sprintf( __( 'by %s', 'ashbi-subscriptions' ), $user->exists() ? $user->display_name : __( 'the store', 'ashbi-subscriptions' ) );
 
 		if ( isset( self::ACTIONS[ $action ] ) ) {
-			if ( ! $sub->move_to( self::ACTIONS[ $action ], $by ) ) {
-				$problems[] = __( 'That change is not possible for this subscription right now.', 'ashbi-subscriptions' );
-			} elseif ( 'resume' === $action ) {
+			$fresh = Subscription::get_fresh( $sub->id() );
+			if ( 'resume' === $action && null !== $fresh && Status::can_move( $fresh->status(), Status::ACTIVE ) ) {
+				// Move a past date forward before resuming, so no job is ever queued for the stale date.
 				$now  = new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) );
-				$next = $sub->next_payment();
+				$next = $fresh->next_payment();
 				if ( null === $next || $next <= $now ) {
-					$sub->set_next_payment( $sub->frequency()->next( $now, $sub->anchor_day() ) );
+					$fresh->set_next_payment( $fresh->frequency()->next( $now, $fresh->anchor_day() ) );
 				}
+			}
+			if ( null === $fresh || ! $fresh->move_to( self::ACTIONS[ $action ], $by ) ) {
+				$problems[] = __( 'That change is not possible for this subscription right now.', 'ashbi-subscriptions' );
 			}
 		}
 
@@ -237,6 +241,9 @@ final class OrderBox {
 		$time    = null !== $current ? $current->setTimezone( $tz )->format( 'H:i:s' ) : '09:00:00';
 		$local   = new DateTimeImmutable( $date . ' ' . $time, $tz );
 		$utc = $local->setTimezone( new DateTimeZone( 'UTC' ) );
+		if ( RenewalLock::order_for( $fresh->id(), $utc ) > 0 ) {
+			return __( 'A renewal order already exists for that date. Choose another date.', 'ashbi-subscriptions' );
+		}
 		$fresh->set_next_payment( $utc );
 		if ( 'week' !== $fresh->frequency()->unit ) {
 			$fresh->set_anchor_day( (int) $utc->format( 'j' ) ); // Later renewals follow the new day of the month.
