@@ -267,6 +267,37 @@ final class Subscription {
 	}
 
 	/**
+	 * A customer's subscriptions, newest first.
+	 *
+	 * @param int $user_id Customer user ID.
+	 * @return self[]
+	 */
+	public static function for_customer( int $user_id ): array {
+		if ( $user_id <= 0 ) {
+			return array();
+		}
+		$orders = wc_get_orders(
+			array(
+				'type'         => 'shop_order',
+				'customer_id'  => $user_id,
+				'limit'        => 100,
+				'orderby'      => 'ID',
+				'order'        => 'DESC',
+				'meta_key'     => self::STATUS, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one customer's orders.
+				'meta_compare' => 'EXISTS',
+			)
+		);
+		$subs = array();
+		foreach ( (array) $orders as $order ) {
+			$sub = self::wrap( $order );
+			if ( null !== $sub ) {
+				$subs[] = $sub;
+			}
+		}
+		return $subs;
+	}
+
+	/**
 	 * Set or clear the next renewal time.
 	 *
 	 * @param DateTimeImmutable|null $when Time, or null to clear.
