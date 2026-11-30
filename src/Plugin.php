@@ -25,6 +25,7 @@ final class Plugin {
 		Product\BuyBox::register();
 		Cart\CartRules::register();
 		Checkout\OrderCapture::register();
+		Checkout\Starter::register();
 	}
 
 	/**
