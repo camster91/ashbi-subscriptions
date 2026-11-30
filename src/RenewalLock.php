@@ -85,6 +85,16 @@ final class RenewalLock {
 	}
 
 	/**
+	 * Whether the date has been claimed (a renewal for it is being made, or exists).
+	 *
+	 * @param int               $parent_id Parent order ID.
+	 * @param DateTimeImmutable $due       Billing date.
+	 */
+	public static function claimed( int $parent_id, DateTimeImmutable $due ): bool {
+		return null !== self::read( self::name( $parent_id, $due ) );
+	}
+
+	/**
 	 * Give the date back, but only if no renewal order was attached. A lock with an order is kept forever.
 	 *
 	 * @param int               $parent_id Parent order ID.

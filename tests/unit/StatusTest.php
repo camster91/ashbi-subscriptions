@@ -14,7 +14,7 @@ final class StatusTest extends TestCase {
 			'active'         => array( 'paused', 'past_due', 'pending_cancel', 'cancelled', 'expired' ),
 			'paused'         => array( 'active', 'pending_cancel', 'cancelled' ),
 			'past_due'       => array( 'active', 'pending_cancel', 'cancelled' ),
-			'pending_cancel' => array( 'active', 'cancelled' ),
+			'pending_cancel' => array( 'active', 'trial', 'paused', 'past_due', 'cancelled' ),
 			'cancelled'      => array(),
 			'expired'        => array(),
 		);
