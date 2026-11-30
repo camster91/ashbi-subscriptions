@@ -20,7 +20,10 @@ final class Plugin {
 	 * Hook everything up.
 	 */
 	public static function boot(): void {
-		// Features arrive in later plans. HPOS compatibility is declared from the main file.
+		// HPOS compatibility is declared from the main file.
+		Product\AdminFields::register();
+		Product\BuyBox::register();
+		Cart\CartRules::register();
 	}
 
 	/**
