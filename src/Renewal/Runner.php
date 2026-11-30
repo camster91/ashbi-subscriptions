@@ -145,6 +145,20 @@ final class Runner {
 			return null;
 		}
 
+		// An earlier renewal is still unpaid: stop here instead of stacking another one.
+		$unpaid = $sub->unpaid_renewal_id();
+		if ( $unpaid > 0 ) {
+			$sub->move_to(
+				Status::PAST_DUE,
+				sprintf(
+					/* translators: %d: renewal order number. */
+					__( 'renewal order #%d is unpaid', 'ashbi-subscriptions' ),
+					$unpaid
+				)
+			);
+			return null;
+		}
+
 		return self::renew( $sub, $next, $now );
 	}
 
@@ -214,12 +228,13 @@ final class Runner {
 
 	/**
 	 * Move the next payment one period past the due date, skipping (not billing) any periods already in the past.
+	 * Also used when a past-due subscription is paid up.
 	 *
 	 * @param Subscription      $sub Subscription.
 	 * @param DateTimeImmutable $due The date just billed.
 	 * @param DateTimeImmutable $now Now.
 	 */
-	private static function advance( Subscription $sub, DateTimeImmutable $due, DateTimeImmutable $now ): void {
+	public static function advance( Subscription $sub, DateTimeImmutable $due, DateTimeImmutable $now ): void {
 		$next    = $sub->frequency()->next( $due, $sub->anchor_day() );
 		$skipped = array();
 		while ( $next <= $now && count( $skipped ) < 400 ) {

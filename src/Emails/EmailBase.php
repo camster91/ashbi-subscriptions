@@ -81,12 +81,22 @@ abstract class EmailBase extends WC_Email {
 			'next_date'          => null !== $next ? (string) wp_date( (string) get_option( 'date_format' ), $next->getTimestamp() ) : '',
 			'pause_until_date'   => null !== $until ? (string) wp_date( (string) get_option( 'date_format' ), $until->getTimestamp() ) : '',
 			'account_url'        => (string) wc_get_page_permalink( 'myaccount' ),
+			'pay_url'            => $this->pay_url(),
 			'email_heading'      => $this->get_heading(),
 			'additional_content' => $this->get_additional_content(),
 			'sent_to_admin'      => false,
 			'plain_text'         => $plain,
 			'email'              => $this,
 		);
+	}
+
+	/**
+	 * The pay link of the unpaid renewal order, or ''.
+	 */
+	protected function pay_url(): string {
+		$id    = null !== $this->subscription ? $this->subscription->unpaid_renewal_id() : 0;
+		$order = $id > 0 ? wc_get_order( $id ) : false;
+		return $order instanceof WC_Order ? (string) $order->get_checkout_payment_url() : '';
 	}
 
 	/**

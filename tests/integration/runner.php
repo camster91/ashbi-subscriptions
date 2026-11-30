@@ -111,6 +111,6 @@ $ashbsb_s1 = $ashbsb_new( 'active', '2027-04-01 10:00:00' );
 $ashbsb_s2 = $ashbsb_new( 'past_due', '2027-04-01 09:00:00' );
 $ashbsb_s3 = $ashbsb_new( 'active', '2027-05-01 10:00:00' );
 Runner::sweep( $ashbsb_d( '2027-04-01 11:00:00' ) );
-ashbsb_check( 1 === count( $ashbsb_renewals( $ashbsb_s1 ) ) && 1 === count( $ashbsb_renewals( $ashbsb_s2 ) ) && array() === $ashbsb_renewals( $ashbsb_s3 ), 'sweep renews the due ones only' );
+ashbsb_check( 1 === count( $ashbsb_renewals( $ashbsb_s1 ) ) && array() === $ashbsb_renewals( $ashbsb_s2 ) && array() === $ashbsb_renewals( $ashbsb_s3 ), 'sweep renews the due ones only (never past due)' );
 
 echo "OK runner\n";

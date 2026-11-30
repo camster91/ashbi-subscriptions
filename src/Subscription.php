@@ -299,6 +299,19 @@ final class Subscription {
 	}
 
 	/**
+	 * The newest renewal order still waiting for payment (pending, failed or on hold), or 0.
+	 */
+	public function unpaid_renewal_id(): int {
+		foreach ( $this->renewal_ids() as $id ) {
+			$order = wc_get_order( $id );
+			if ( $order instanceof WC_Order && $order->has_status( array( 'pending', 'failed', 'on-hold' ) ) ) {
+				return (int) $id;
+			}
+		}
+		return 0;
+	}
+
+	/**
 	 * Renewal order IDs for this subscription, newest first.
 	 *
 	 * @return int[]

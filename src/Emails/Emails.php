@@ -38,6 +38,7 @@ final class Emails {
 		$emails['Ashbsb_Reminder']  = new RenewalReminder();
 		$emails['Ashbsb_Cancelled'] = new Cancelled();
 		$emails['Ashbsb_Paused']    = new Paused();
+		$emails['Ashbsb_Failed']    = new PaymentFailed();
 		return $emails;
 	}
 
@@ -66,6 +67,8 @@ final class Emails {
 			self::send( 'Ashbsb_Cancelled', $sub ); // A period-end cancel was already confirmed when it was requested.
 		} elseif ( Status::PAUSED === $to ) {
 			self::send( 'Ashbsb_Paused', $sub );
+		} elseif ( Status::PAST_DUE === $to ) {
+			self::send( 'Ashbsb_Failed', $sub );
 		}
 	}
 
