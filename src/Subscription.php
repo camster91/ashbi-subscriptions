@@ -252,6 +252,7 @@ final class Subscription {
 			$text = sprintf( __( 'Subscription %1$s → %2$s', 'ashbi-subscriptions' ), $from, $to );
 			$fresh->add_order_note( '' !== $note ? $text . ' — ' . $note : $text );
 			do_action( self::CHANGED, $this->id() );
+			do_action( 'ashbsb_status_changed', $this->id(), $from, $to );
 			return true;
 		} finally {
 			Mutex::release( $key );
