@@ -49,4 +49,10 @@ add_action(
 );
 
 // HPOS compatibility must be declared before WooCommerce initialises, even before plugins_loaded runs our boot.
+register_activation_hook(
+	__FILE__,
+	static function (): void {
+		update_option( 'ashbsb_flush_rewrite', '1', false ); // The My Account page URL needs fresh rewrite rules.
+	}
+);
 add_action( 'before_woocommerce_init', array( \Ashbi\Subscriptions\Plugin::class, 'declare_compatibility' ) );

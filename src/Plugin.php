@@ -32,6 +32,8 @@ final class Plugin {
 		Stripe\StripeGateway::register();
 		Emails\Emails::register();
 		Admin\Settings::register();
+		Account\Endpoint::register();
+		Account\Handler::register();
 		if ( is_admin() ) {
 			Admin\OrdersList::register();
 			Admin\OrderBox::register();
