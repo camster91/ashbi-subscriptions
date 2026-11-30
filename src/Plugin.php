@@ -26,6 +26,7 @@ final class Plugin {
 		Cart\CartRules::register();
 		Checkout\OrderCapture::register();
 		Checkout\Starter::register();
+		Renewal\Schedule::register();
 		if ( is_admin() ) {
 			Admin\OrdersList::register();
 			Admin\OrderBox::register();
