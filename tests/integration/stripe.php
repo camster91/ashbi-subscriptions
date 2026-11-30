@@ -17,42 +17,7 @@ require __DIR__ . '/helpers.php';
 
 ashbsb_check( defined( 'WC_STRIPE_VERSION' ) && class_exists( 'WC_Stripe_Order_Helper' ), 'the WooCommerce Stripe plugin is active for this test' );
 
-// A stand-in gateway with the Stripe plugin's renewal methods. Its outcome is set per test.
-if ( ! class_exists( 'Ashbsb_Test_Stripe_Gateway' ) ) {
-	class Ashbsb_Test_Stripe_Gateway extends WC_Payment_Gateway { // phpcs:ignore
-		public static string $outcome = 'paid';
-		public static array $charged  = array();
-		public function __construct() {
-			$this->id      = 'stripe_ashbsbtest';
-			$this->enabled = 'yes';
-			$this->title   = 'Test card';
-		}
-		public function prepare_order_source( $order = null ) {
-			return (object) array( 'customer' => WC_Stripe_Order_Helper::get_instance()->get_stripe_customer_id( $order ) );
-		}
-		public function process_subscription_payment( $amount, $renewal_order, $retry = true, $previous_error = false ) {
-			self::$charged[] = array( $renewal_order->get_id(), $amount, WC_Stripe_Order_Helper::get_instance()->get_stripe_source_id( $renewal_order ) );
-			if ( 'paid' === self::$outcome ) {
-				$renewal_order->payment_complete( 'ch_test' );
-			} elseif ( 'auth' === self::$outcome ) {
-				do_action( 'wc_gateway_stripe_process_payment_authentication_required', $renewal_order, null );
-				$renewal_order->update_status( 'failed', 'awaiting authentication' );
-			} elseif ( 'delayed' === self::$outcome ) {
-				$renewal_order->update_status( 'pending' );
-			} else {
-				$renewal_order->update_status( 'failed', 'card declined' );
-			}
-		}
-	}
-}
-add_filter(
-	'woocommerce_payment_gateways',
-	static function ( $g ) {
-		$g[] = 'Ashbsb_Test_Stripe_Gateway';
-		return $g;
-	}
-);
-WC()->payment_gateways()->init();
+ashbsb_use_test_stripe();
 
 // Version and method checks.
 ashbsb_check( StripeGateway::supports_version( '9.0.0' ) && StripeGateway::supports_version( '11.2.0' ) && ! StripeGateway::supports_version( '8.9.9' ), 'needs Stripe 9.0 or newer' );

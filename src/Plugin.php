@@ -28,6 +28,7 @@ final class Plugin {
 		Checkout\Starter::register();
 		Renewal\Schedule::register();
 		Renewal\PaymentEvents::register();
+		Renewal\Retries::register();
 		Stripe\StripeGateway::register();
 		Emails\Emails::register();
 		Admin\Settings::register();
