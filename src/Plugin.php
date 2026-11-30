@@ -28,6 +28,7 @@ final class Plugin {
 		Checkout\Starter::register();
 		if ( is_admin() ) {
 			Admin\OrdersList::register();
+			Admin\OrderBox::register();
 		}
 	}
 
