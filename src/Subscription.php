@@ -246,6 +246,9 @@ final class Subscription {
 			}
 
 			$fresh->update_meta_data( self::STATUS, $to );
+			if ( Status::is_ended( $to ) ) {
+				$fresh->delete_meta_data( self::NEXT ); // Nothing is ever billed again.
+			}
 			$fresh->save();
 
 			/* translators: 1: old status, 2: new status. */

@@ -51,7 +51,10 @@ final class OrderCapture {
 			// What each renewal charges per unit (before tax), even when today's line is free for a trial.
 			$product = wc_get_product( (int) ( $values['product_id'] ?? 0 ) );
 			$plan    = Plan::for_product( $product );
-			$unit    = null !== $plan ? $plan->price( (float) $product->get_price(), wc_get_price_decimals() ) : (float) $item->get_subtotal() / max( 1, $item->get_quantity() );
+			// Stored before tax, like WooCommerce line subtotals, so tax-inclusive stores aren't taxed twice on renewal.
+			$unit    = null !== $plan
+				? (float) wc_get_price_excluding_tax( $product, array( 'price' => $plan->price( (float) $product->get_price(), wc_get_price_decimals() ) ) )
+				: (float) $item->get_subtotal() / max( 1, $item->get_quantity() );
 			$item->update_meta_data( self::UNIT_PRICE, wc_format_decimal( $unit ) );
 		}
 	}

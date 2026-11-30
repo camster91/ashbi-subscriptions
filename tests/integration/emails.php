@@ -28,12 +28,15 @@ $ashbsb_take = static function (): array {
 	return $m;
 };
 $ashbsb_utc = new DateTimeZone( 'UTC' );
-$ashbsb_new = static function ( string $status = 'active' ) use ( $ashbsb_utc ): Subscription {
+// Reminders go out only close to the real date, so the next payment is 3 days (plus a little) away.
+$ashbsb_next = new DateTimeImmutable( '+3 days +5 minutes', $ashbsb_utc );
+$ashbsb_date = wp_date( (string) get_option( 'date_format' ), $ashbsb_next->getTimestamp() );
+$ashbsb_new  = static function ( string $status = 'active' ) use ( $ashbsb_next ): Subscription {
 	$o = wc_create_order( array( 'customer_id' => 1 ) );
 	$o->set_billing_email( 'mailtest@example.com' );
 	$o->set_billing_first_name( 'Mo' );
 	$o->save();
-	return Subscription::start( $o, Frequency::from( 'week', 2 ), 14, $status, new DateTimeImmutable( '2099-02-14 15:00:00', $ashbsb_utc ), '$19.80 every 2 weeks until you cancel <b>!</b>' );
+	return Subscription::start( $o, Frequency::from( 'week', 2 ), (int) $ashbsb_next->format( 'j' ), $status, $ashbsb_next, '$19.80 every 2 weeks until you cancel <b>!</b>' );
 };
 
 // Registered and on by default.
@@ -57,7 +60,7 @@ $ashbsb_sent = $ashbsb_take();
 ashbsb_check( 1 === count( $ashbsb_sent ), 'one reminder, got ' . count( $ashbsb_sent ) );
 ashbsb_check( 'mailtest@example.com' === ( is_array( $ashbsb_sent[0]['to'] ) ? $ashbsb_sent[0]['to'][0] : $ashbsb_sent[0]['to'] ), 'to the billing email' );
 $ashbsb_body = (string) $ashbsb_sent[0]['message'];
-ashbsb_check( false !== strpos( $ashbsb_body, 'February 14, 2099' ), 'reminder names the date' );
+ashbsb_check( false !== strpos( $ashbsb_body, $ashbsb_date ), 'reminder names the date' );
 ashbsb_check( false !== strpos( $ashbsb_body, '$19.80 every 2 weeks until you cancel &lt;b&gt;!&lt;/b&gt;' ), 'reminder shows the escaped terms' );
 
 // No reminder for a cancelled subscription.
@@ -77,7 +80,7 @@ $ashbsb_pc = $ashbsb_new();
 $ashbsb_take();
 $ashbsb_pc->move_to( 'pending_cancel' );
 $ashbsb_m = $ashbsb_take();
-ashbsb_check( 1 === count( $ashbsb_m ) && false !== strpos( (string) $ashbsb_m[0]['message'], 'February 14, 2099' ), 'period-end cancel email names the end date' );
+ashbsb_check( 1 === count( $ashbsb_m ) && false !== strpos( (string) $ashbsb_m[0]['message'], $ashbsb_date ), 'period-end cancel email names the end date' );
 Subscription::get( $ashbsb_pc->id() )->move_to( 'cancelled' );
 ashbsb_check( array() === $ashbsb_take(), 'no second email when the period ends' );
 

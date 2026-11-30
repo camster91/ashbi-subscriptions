@@ -36,6 +36,27 @@ final class Schedule {
 		add_action( self::REMIND, array( Runner::class, 'remind_job' ) );
 		add_action( self::SWEEP, array( Runner::class, 'sweep_job' ) );
 		add_action( 'init', array( self::class, 'ensure_sweep' ) );
+		add_action( 'ashbsb_status_changed', array( self::class, 'cancel_unpaid_renewals' ), 10, 3 );
+	}
+
+	/**
+	 * When a subscription is cancelled, its unpaid renewal orders are cancelled too, so no pay link stays open.
+	 *
+	 * @param int    $id   Subscription ID.
+	 * @param string $from Old status.
+	 * @param string $to   New status.
+	 */
+	public static function cancel_unpaid_renewals( $id, $from, $to ): void {
+		if ( ! Status::is_ended( (string) $to ) ) {
+			return;
+		}
+		$sub = Subscription::get_fresh( (int) $id );
+		foreach ( null !== $sub ? $sub->renewal_ids() : array() as $renewal_id ) {
+			$renewal = wc_get_order( $renewal_id );
+			if ( $renewal instanceof \WC_Order && $renewal->has_status( array( 'pending', 'failed', 'on-hold' ) ) ) {
+				$renewal->update_status( 'cancelled', __( 'Subscription cancelled, so this unpaid renewal was cancelled too.', 'ashbi-subscriptions' ) );
+			}
+		}
 	}
 
 	/**
@@ -72,21 +93,39 @@ final class Schedule {
 			$status = $sub->status();
 			$next   = $sub->next_payment();
 
-			if ( Status::is_billable( $status ) && null !== $next ) {
-				as_schedule_single_action( $next->getTimestamp(), self::RENEW, array( $sub_id ), self::GROUP );
-				$days = Settings::reminder_days();
-				$at   = $next->getTimestamp() - $days * DAY_IN_SECONDS;
-				if ( $days > 0 && $at > time() ) {
-					as_schedule_single_action( $at, self::REMIND, array( $sub_id ), self::GROUP );
-				}
-			} elseif ( Status::PENDING_CANCEL === $status && null !== $next ) {
+			if ( Status::PENDING_CANCEL === $status && null !== $next ) {
 				as_schedule_single_action( $next->getTimestamp(), self::RENEW, array( $sub_id ), self::GROUP ); // Finishes the cancel.
 			} elseif ( Status::PAUSED === $status && null !== $sub->pause_until() ) {
 				as_schedule_single_action( $sub->pause_until()->getTimestamp(), self::RENEW, array( $sub_id ), self::GROUP ); // Ends the pause.
+			} elseif ( Status::is_billable( $status ) && null !== $next ) {
+				as_schedule_single_action( $next->getTimestamp(), self::RENEW, array( $sub_id ), self::GROUP );
+			}
+			$bill = self::billing_time( $sub );
+			$days = Settings::reminder_days();
+			if ( null !== $bill && $days > 0 && $bill->getTimestamp() - $days * DAY_IN_SECONDS > time() ) {
+				as_schedule_single_action( $bill->getTimestamp() - $days * DAY_IN_SECONDS, self::REMIND, array( $sub_id ), self::GROUP );
 			}
 		} finally {
 			Mutex::release( $key );
 		}
+	}
+
+	/**
+	 * When the subscription will next be billed, or null if it won't be: the next payment for billable ones;
+	 * for a timed pause, the later of the pause end and the next payment (a short pause keeps its paid-up date).
+	 *
+	 * @param Subscription $sub Subscription.
+	 */
+	public static function billing_time( Subscription $sub ): ?\DateTimeImmutable {
+		$next = $sub->next_payment();
+		if ( Status::is_billable( $sub->status() ) ) {
+			return $next;
+		}
+		$until = $sub->pause_until();
+		if ( Status::PAUSED === $sub->status() && null !== $until ) {
+			return null !== $next && $next > $until ? $next : $until;
+		}
+		return null;
 	}
 
 	/**

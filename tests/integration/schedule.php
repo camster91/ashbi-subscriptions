@@ -37,7 +37,7 @@ ashbsb_check( array() === $ashbsb_jobs( $ashbsb_id, 'ashbsb_renew' ) && array() 
 $ashbsb_until = $ashbsb_next->modify( '+40 days' );
 Subscription::get( $ashbsb_id )->set_pause_until( $ashbsb_until );
 ashbsb_check( 1 === count( $ashbsb_jobs( $ashbsb_id, 'ashbsb_renew' ) ) && $ashbsb_until->getTimestamp() === $ashbsb_when( $ashbsb_id ), 'timed pause: one job at the resume time' );
-ashbsb_check( array() === $ashbsb_jobs( $ashbsb_id, 'ashbsb_remind' ), 'timed pause: no reminder' );
+ashbsb_check( 1 === count( $ashbsb_jobs( $ashbsb_id, 'ashbsb_remind' ) ) && $ashbsb_until->getTimestamp() - 3 * DAY_IN_SECONDS === $ashbsb_when( $ashbsb_id, 'ashbsb_remind' ), 'timed pause: reminder before the restart' );
 
 // Pending cancel: a job at period end to finish the cancel, no reminder.
 Subscription::get( $ashbsb_id )->move_to( 'active' );

@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
 echo esc_html( wp_strip_all_tags( $email_heading ) ) . "\n\n";
 /* translators: %s: customer first name. */
 echo esc_html( sprintf( __( 'Hi %s,', 'ashbi-subscriptions' ), $order->get_billing_first_name() ) ) . "\n\n";
-if ( 'pending_cancel' === $subscription->status() && '' !== $next_date ) {
+if ( $subscription && 'pending_cancel' === $subscription->status() && '' !== $next_date ) {
 	/* translators: %s: last day of the paid period. */
 	echo esc_html( sprintf( __( 'Your subscription is cancelled. It stays active until %s, and you won’t be charged again.', 'ashbi-subscriptions' ), $next_date ) ) . "\n";
 } else {

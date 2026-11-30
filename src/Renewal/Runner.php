@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Ashbi\Subscriptions\Renewal;
 
+use Ashbi\Subscriptions\Admin\Settings;
 use Ashbi\Subscriptions\Domain\Status;
 use Ashbi\Subscriptions\RenewalLock;
 use Ashbi\Subscriptions\Subscription;
@@ -38,10 +39,18 @@ final class Runner {
 	 * @param int $sub_id Subscription ID.
 	 */
 	public static function remind_job( $sub_id ): void {
-		$sub = Subscription::get_fresh( (int) $sub_id );
-		if ( null !== $sub && Status::is_billable( $sub->status() ) && null !== $sub->next_payment() ) {
-			do_action( 'ashbsb_renewal_reminder', $sub );
+		$days = Settings::reminder_days();
+		$sub  = Subscription::get_fresh( (int) $sub_id );
+		$when = null !== $sub ? Schedule::billing_time( $sub ) : null;
+		if ( $days <= 0 || null === $when ) {
+			return;
 		}
+		// Only if the reminder still matches the upcoming date (it may have moved since this job was queued).
+		$now = time();
+		if ( $when->getTimestamp() <= $now || $when->getTimestamp() - $days * DAY_IN_SECONDS > $now + HOUR_IN_SECONDS ) {
+			return;
+		}
+		do_action( 'ashbsb_renewal_reminder', $sub );
 	}
 
 	/**
@@ -65,6 +74,26 @@ final class Runner {
 				++$made;
 			}
 		}
+		// Period-end cancels and timed pauses whose job was missed.
+		$cut = $now->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+		foreach ( array( Subscription::NEXT => Status::PENDING_CANCEL, Subscription::PAUSE_UNTIL => Status::PAUSED ) as $key => $status ) {
+			$ids = wc_get_orders(
+				array(
+					'type'         => 'shop_order',
+					'limit'        => 50,
+					'return'       => 'ids',
+					'meta_key'     => $key, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- WooCommerce order query, hourly.
+					'meta_value'   => $cut, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- WooCommerce order query, hourly.
+					'meta_compare' => '<=',
+				)
+			);
+			foreach ( (array) $ids as $id ) {
+				$sub = Subscription::get( (int) $id );
+				if ( null !== $sub && $status === $sub->status() ) {
+					self::run( $sub->id(), $now );
+				}
+			}
+		}
 		return $made;
 	}
 
@@ -86,20 +115,27 @@ final class Runner {
 
 		if ( Status::PAUSED === $status ) {
 			$until = $sub->pause_until();
-			if ( null === $until || $until > $now || ! $sub->move_to( Status::ACTIVE, __( 'pause ended', 'ashbi-subscriptions' ) ) ) {
+			if ( null === $until || $until > $now ) {
+				return null;
+			}
+			if ( ! $sub->move_to( Status::ACTIVE, __( 'pause ended', 'ashbi-subscriptions' ) ) ) {
+				self::retry_soon( $sub_id ); // Someone else is changing it right now.
 				return null;
 			}
 			$sub = Subscription::get_fresh( $sub_id );
 			$sub->set_pause_until( null );
-			$sub->set_next_payment( $until ); // Renew at the resume date, then on schedule.
+			// Keep the paid-up date if the pause ended before it; otherwise bill when the pause ends.
+			if ( null === $next || $next < $until ) {
+				Subscription::get_fresh( $sub_id )->set_next_payment( $until );
+			}
 			$sub    = Subscription::get_fresh( $sub_id );
 			$status = $sub->status();
 			$next   = $sub->next_payment();
 		}
 
 		if ( Status::PENDING_CANCEL === $status ) {
-			if ( null !== $next && $next <= $now && $sub->move_to( Status::CANCELLED, __( 'the paid period ended', 'ashbi-subscriptions' ) ) ) {
-				Subscription::get_fresh( $sub_id )->set_next_payment( null );
+			if ( null !== $next && $next <= $now && ! $sub->move_to( Status::CANCELLED, __( 'the paid period ended', 'ashbi-subscriptions' ) ) ) {
+				self::retry_soon( $sub_id );
 			}
 			return null;
 		}
@@ -109,7 +145,7 @@ final class Runner {
 			return null;
 		}
 
-		return self::renew( $sub, $next );
+		return self::renew( $sub, $next, $now );
 	}
 
 	/**
@@ -117,10 +153,25 @@ final class Runner {
 	 *
 	 * @param Subscription      $sub Due billable subscription.
 	 * @param DateTimeImmutable $due The billing date.
+	 * @param DateTimeImmutable $now Now.
 	 */
-	private static function renew( Subscription $sub, DateTimeImmutable $due ): ?WC_Order {
+	private static function renew( Subscription $sub, DateTimeImmutable $due, DateTimeImmutable $now ): ?WC_Order {
 		if ( ! RenewalLock::take( $sub->id(), $due ) ) {
-			return null; // Another job has (or is making) this renewal.
+			// Another job has (or is making) this renewal. If its order exists but the date never moved on
+			// (a crash, or the date was set back onto a billed date), move the date on so nothing gets stuck.
+			$existing = RenewalLock::order_for( $sub->id(), $due );
+			$fresh    = Subscription::get_fresh( $sub->id() );
+			if ( $existing > 0 && null !== $fresh && null !== $fresh->next_payment() && $fresh->next_payment() == $due ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- compares instants.
+				self::advance( $fresh, $due, $now );
+				$fresh->order()->add_order_note(
+					sprintf(
+						/* translators: %d: renewal order number. */
+						__( 'Next payment moved on: renewal order #%d already exists for that date.', 'ashbi-subscriptions' ),
+						$existing
+					)
+				);
+			}
+			return null;
 		}
 
 		// Re-check under the lock: the subscription may have changed since it was read.
@@ -132,20 +183,26 @@ final class Runner {
 			return null;
 		}
 
+		$created = 0;
 		try {
-			$renewal = RenewalFactory::create( $sub, $due );
+			$renewal = RenewalFactory::create(
+				$sub,
+				$due,
+				static function ( int $order_id ) use ( $sub, $due, &$created ): void {
+					$created = $order_id;
+					RenewalLock::attach_order( $sub->id(), $due, $order_id ); // From here on the date is taken by this order.
+				}
+			);
 		} catch ( \Throwable $e ) {
-			RenewalLock::release( $sub->id(), $due );
+			self::undo_partial( $sub, $due, $created );
 			self::log_failure( $sub, $e );
 			return null;
 		}
-		RenewalLock::attach_order( $sub->id(), $due, $renewal->get_id() );
 
 		if ( Status::TRIAL === $sub->status() ) {
 			$sub->move_to( Status::ACTIVE, __( 'free trial ended', 'ashbi-subscriptions' ) );
 		}
-		$sub = Subscription::get_fresh( $sub->id() );
-		$sub->set_next_payment( $sub->frequency()->next( $due, $sub->anchor_day() ) );
+		self::advance( Subscription::get_fresh( $sub->id() ), $due, $now );
 
 		try {
 			self::payer( $sub )->pay( $renewal, $sub );
@@ -153,6 +210,64 @@ final class Runner {
 			self::log_failure( $sub, $e );
 		}
 		return $renewal;
+	}
+
+	/**
+	 * Move the next payment one period past the due date, skipping (not billing) any periods already in the past.
+	 *
+	 * @param Subscription      $sub Subscription.
+	 * @param DateTimeImmutable $due The date just billed.
+	 * @param DateTimeImmutable $now Now.
+	 */
+	private static function advance( Subscription $sub, DateTimeImmutable $due, DateTimeImmutable $now ): void {
+		$next    = $sub->frequency()->next( $due, $sub->anchor_day() );
+		$skipped = array();
+		while ( $next <= $now && count( $skipped ) < 400 ) {
+			$skipped[] = $next;
+			$next      = $sub->frequency()->next( $next, $sub->anchor_day() );
+		}
+		$sub->set_next_payment( $next );
+		if ( array() !== $skipped ) {
+			$sub->order()->add_order_note(
+				sprintf(
+					/* translators: 1: list of dates, 2: next payment date. */
+					__( 'Renewals were late, so these dates were skipped instead of billed all at once: %1$s. Next payment: %2$s.', 'ashbi-subscriptions' ),
+					implode( ', ', array_map( static fn( DateTimeImmutable $d ): string => (string) wp_date( (string) get_option( 'date_format' ), $d->getTimestamp() ), $skipped ) ),
+					(string) wp_date( (string) get_option( 'date_format' ), $next->getTimestamp() )
+				)
+			);
+		}
+	}
+
+	/**
+	 * After a failure: remove a half-built renewal order and free its billing date so a later run can renew cleanly.
+	 * If the order can't be removed, the date stays taken by it (no second order) and the stuck-date repair applies.
+	 *
+	 * @param Subscription      $sub     Subscription.
+	 * @param DateTimeImmutable $due     Billing date.
+	 * @param int               $created Order ID created by this run, or 0.
+	 */
+	private static function undo_partial( Subscription $sub, DateTimeImmutable $due, int $created ): void {
+		try {
+			$order = $created > 0 ? wc_get_order( $created ) : false;
+			if ( $order instanceof WC_Order ) {
+				$order->delete( true );
+				RenewalLock::attach_order( $sub->id(), $due, 0 );
+			}
+			RenewalLock::release( $sub->id(), $due );
+		} catch ( \Throwable $ignored ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- keep the date taken rather than risk a second order.
+		}
+	}
+
+	/**
+	 * Try again in a few minutes (used when another request holds the subscription).
+	 *
+	 * @param int $sub_id Subscription ID.
+	 */
+	private static function retry_soon( int $sub_id ): void {
+		if ( function_exists( 'as_schedule_single_action' ) ) {
+			as_schedule_single_action( time() + 5 * MINUTE_IN_SECONDS, Schedule::RENEW, array( $sub_id ), Schedule::GROUP );
+		}
 	}
 
 	/**
@@ -173,7 +288,7 @@ final class Runner {
 	 */
 	private static function log_failure( Subscription $sub, \Throwable $e ): void {
 		try {
-			$sub->order()->add_order_note( __( 'A renewal could not be completed. It will be tried again by the hourly check.', 'ashbi-subscriptions' ) );
+			$sub->order()->add_order_note( __( 'A renewal could not be completed. It will be tried again by the hourly check; see WooCommerce → Status → Logs (ashbi-subscriptions) for details.', 'ashbi-subscriptions' ) );
 		} catch ( \Throwable $ignored ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- the log below still records it.
 		}
 		if ( function_exists( 'wc_get_logger' ) ) {

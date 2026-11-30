@@ -31,11 +31,13 @@ final class RenewalFactory {
 	/**
 	 * Create the renewal order (status pending).
 	 *
-	 * @param Subscription      $sub Subscription.
-	 * @param DateTimeImmutable $due The billing date this order is for.
+	 * @param Subscription      $sub        Subscription.
+	 * @param DateTimeImmutable $due        The billing date this order is for.
+	 * @param callable|null     $on_created Called with the new order's ID as soon as it exists, before anything
+	 *                                      else can fail, so the caller can tie it to the billing date's lock.
 	 * @throws RuntimeException When the parent has no subscription lines.
 	 */
-	public static function create( Subscription $sub, DateTimeImmutable $due ): WC_Order {
+	public static function create( Subscription $sub, DateTimeImmutable $due, ?callable $on_created = null ): WC_Order {
 		$parent = Subscription::fresh_order( $sub->id() );
 		$lines  = array();
 		foreach ( null !== $parent ? $parent->get_items() : array() as $item ) {
@@ -57,6 +59,9 @@ final class RenewalFactory {
 		if ( is_wp_error( $order ) ) {
 			throw new RuntimeException( $order->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- logged, never printed.
 		}
+		if ( null !== $on_created ) {
+			$on_created( (int) $order->get_id() );
+		}
 		$order->set_address( $parent->get_address( 'billing' ), 'billing' );
 		$order->set_address( $parent->get_address( 'shipping' ), 'shipping' );
 		$order->set_currency( $parent->get_currency() );
@@ -64,12 +69,14 @@ final class RenewalFactory {
 		$order->set_payment_method( $parent->get_payment_method() );
 		$order->set_payment_method_title( $parent->get_payment_method_title() );
 
+		$ships = false;
 		foreach ( $lines as $line ) {
 			$qty     = max( 1, (int) $line->get_quantity() );
 			$stored  = (string) $line->get_meta( OrderCapture::UNIT_PRICE );
 			$unit    = '' !== $stored ? (float) $stored : (float) $line->get_subtotal() / $qty;
 			$amount  = (float) wc_format_decimal( $unit * $qty, wc_get_price_decimals() );
 			$product = $line->get_product();
+			$ships   = $ships || ( $product && $product->needs_shipping() );
 			$item    = new WC_Order_Item_Product();
 			$item->set_props(
 				array(
@@ -87,7 +94,8 @@ final class RenewalFactory {
 			$order->add_item( $item );
 		}
 
-		foreach ( $parent->get_items( 'shipping' ) as $line ) {
+		// Shipping only when something renewed ships (one-time items from the first order don't renew).
+		foreach ( $ships ? $parent->get_items( 'shipping' ) : array() as $line ) {
 			if ( ! $line instanceof WC_Order_Item_Shipping ) {
 				continue;
 			}

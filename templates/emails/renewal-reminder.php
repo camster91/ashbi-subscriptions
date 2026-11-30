@@ -18,7 +18,7 @@ do_action( 'woocommerce_email_header', $email_heading, $email ); ?>
 
 <p><?php /* translators: %s: customer first name. */ printf( esc_html__( 'Hi %s,', 'ashbi-subscriptions' ), esc_html( $order->get_billing_first_name() ) ); ?></p>
 <p><?php /* translators: %s: renewal date. */ printf( esc_html__( 'Your subscription renews on %s.', 'ashbi-subscriptions' ), '<strong>' . esc_html( $next_date ) . '</strong>' ); ?></p>
-<p><?php echo esc_html( $subscription->terms() ); ?></p>
+<p><?php echo esc_html( $subscription ? $subscription->terms() : __( '$20.00 every month until you cancel.', 'ashbi-subscriptions' ) ); ?></p>
 <ul>
 <?php foreach ( $order->get_items() as $item ) : ?>
 	<?php if ( '' !== (string) $item->get_meta( '_ashbsb_frequency' ) ) : ?>
