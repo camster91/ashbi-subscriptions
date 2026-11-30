@@ -37,6 +37,9 @@ $new = static function ( string $status = 'active', string $next = '+10 days', s
 	$when = new DateTimeImmutable( $next, $utc );
 	return Subscription::start( $o, Frequency::from( 'month', 1 ), (int) $when->format( 'j' ), $status, $when, 'T' );
 };
+foreach ( WC_Payment_Tokens::get_customer_tokens( $owner ) as $ashbsb_old ) {
+	WC_Payment_Tokens::delete( $ashbsb_old->get_id() );
+}
 $fresh = static fn( Subscription $s ): Subscription => Subscription::get_fresh( $s->id() );
 
 // Listing: newest first, only the customer's own.

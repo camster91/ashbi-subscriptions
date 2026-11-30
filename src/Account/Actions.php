@@ -81,11 +81,12 @@ final class Actions {
 
 		switch ( $action ) {
 			case 'skip':
-				$next = self::open_next( $sub );
+				$next = self::hold_next( $sub );
 				if ( null === $next ) {
 					return self::too_late();
 				}
 				$sub->set_next_payment( $sub->frequency()->next( $next, $sub->anchor_day() ) );
+				RenewalLock::release( $sub->id(), $next );
 				$sub->order()->add_order_note(
 					/* translators: %s: skipped date. */
 					sprintf( __( 'Customer skipped the order due %s.', 'ashbi-subscriptions' ), (string) wp_date( (string) get_option( 'date_format' ), $next->getTimestamp() ) )
@@ -97,7 +98,7 @@ final class Actions {
 				if ( $periods < 1 || $periods > self::MAX_PERIODS ) {
 					return __( 'Choose a pause of 1 to 3 orders.', 'ashbi-subscriptions' );
 				}
-				$next = self::open_next( $sub );
+				$next = self::hold_next( $sub );
 				if ( null === $next ) {
 					return self::too_late();
 				}
@@ -106,20 +107,26 @@ final class Actions {
 					$until = $sub->frequency()->next( $until, $sub->anchor_day() );
 				}
 				$sub->set_pause_until( $until ); // Before the move, so the pause always has its end date.
-				if ( ! Subscription::get_fresh( $sub->id() )?->move_to( Status::PAUSED, $by ) ) {
+				$moved = (bool) Subscription::get_fresh( $sub->id() )?->move_to( Status::PAUSED, $by );
+				if ( ! $moved ) {
 					Subscription::get_fresh( $sub->id() )?->set_pause_until( null );
-					return self::busy();
 				}
-				return '';
+				RenewalLock::release( $sub->id(), $next );
+				return $moved ? '' : self::busy();
 
 			case 'resume':
-				$sub->set_pause_until( null );
+				// The date moves first (so nothing is queued for the past); the pause end date is only cleared once
+				// the move succeeds, so a busy refusal still leaves the automatic restart in place.
 				$now  = new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) );
 				$next = $sub->next_payment();
 				if ( null === $next || $next <= $now ) {
 					$sub->set_next_payment( $sub->frequency()->next( $now, $sub->anchor_day() ) );
 				}
-				return Subscription::get_fresh( $sub->id() )?->move_to( Status::ACTIVE, $by ) ? '' : self::busy();
+				if ( ! Subscription::get_fresh( $sub->id() )?->move_to( Status::ACTIVE, $by ) ) {
+					return self::busy();
+				}
+				Subscription::get_fresh( $sub->id() )?->set_pause_until( null );
+				return '';
 
 			case 'cancel':
 				$reason = isset( $input['reason'] ) && is_string( $input['reason'] ) ? trim( sanitize_textarea_field( wp_strip_all_tags( $input['reason'] ) ) ) : '';
@@ -134,12 +141,32 @@ final class Actions {
 				return Subscription::get_fresh( $sub->id() )?->move_to( Status::PENDING_CANCEL, $note ) ? '' : self::busy();
 
 			case 'keep':
-				return $sub->move_to( Status::ACTIVE, $by ) ? '' : self::busy();
+				return $sub->move_to( self::undo_cancel_target( $sub ), $by ) ? '' : self::busy();
 
 			case 'card':
 				return self::change_card( $sub, $user_id, isset( $input['token'] ) ? (int) $input['token'] : 0 );
 		}
 		return __( 'That change isn’t possible for this subscription right now.', 'ashbi-subscriptions' );
+	}
+
+	/**
+	 * Where undoing a cancel goes back to: still unpaid → past due; a pause still running → paused;
+	 * a trial still running → trial; otherwise active.
+	 *
+	 * @param Subscription $sub A pending-cancel subscription.
+	 */
+	public static function undo_cancel_target( Subscription $sub ): string {
+		$now = new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) );
+		if ( $sub->unpaid_renewal_id() > 0 ) {
+			return Status::PAST_DUE;
+		}
+		if ( null !== $sub->pause_until() && $sub->pause_until() > $now ) {
+			return Status::PAUSED;
+		}
+		if ( null !== $sub->trial_end() && $sub->trial_end() > $now ) {
+			return Status::TRIAL;
+		}
+		return Status::ACTIVE;
 	}
 
 	/**
@@ -151,10 +178,19 @@ final class Actions {
 	public static function cards( int $user_id ): array {
 		return array_values(
 			array_filter(
-				WC_Payment_Tokens::get_customer_tokens( $user_id ),
-				static fn( $t ): bool => $t instanceof WC_Payment_Token && StripeGateway::is_stripe( (string) $t->get_gateway_id() )
+				WC_Payment_Tokens::get_customer_tokens( $user_id, 'stripe' ),
+				static fn( $t ): bool => self::is_card( $t )
 			)
 		);
+	}
+
+	/**
+	 * Whether a token is a saved card from Stripe's card gateway (bank debits and wallets need their own mandates).
+	 *
+	 * @param mixed $token Payment token.
+	 */
+	private static function is_card( $token ): bool {
+		return $token instanceof \WC_Payment_Token_CC && 'stripe' === $token->get_gateway_id();
 	}
 
 	/**
@@ -166,24 +202,33 @@ final class Actions {
 	 */
 	private static function change_card( Subscription $sub, int $user_id, int $token_id ): string {
 		$token = $token_id > 0 ? WC_Payment_Tokens::get( $token_id ) : null;
-		if ( ! $token instanceof WC_Payment_Token || (int) $token->get_user_id() !== $user_id || ! StripeGateway::is_stripe( (string) $token->get_gateway_id() ) || ! class_exists( 'WC_Stripe_Order_Helper' ) ) {
+		if ( ! self::is_card( $token ) || (int) $token->get_user_id() !== $user_id || ! class_exists( 'WC_Stripe_Order_Helper' ) ) {
 			return __( 'Choose one of your saved cards.', 'ashbi-subscriptions' );
 		}
 		$order = $sub->order();
 		\WC_Stripe_Order_Helper::get_instance()->update_stripe_source_id( $order, (string) $token->get_token() );
+		// A mandate belongs to the old payment method; sending it with the new card would be declined.
+		$order->delete_meta_data( '_stripe_mandate_id' );
+		// Started on a Stripe bank method (SEPA, ACSS…): renewals now go through Stripe's card gateway.
+		if ( 'stripe' !== $order->get_payment_method() && StripeGateway::available( 'stripe' ) ) {
+			$gateways = WC()->payment_gateways()->payment_gateways();
+			$order->set_payment_method( 'stripe' );
+			$order->set_payment_method_title( isset( $gateways['stripe'] ) ? (string) $gateways['stripe']->get_title() : __( 'Card', 'ashbi-subscriptions' ) );
+		}
 		$order->save();
 		$order->add_order_note( __( 'Customer changed the card for renewals.', 'ashbi-subscriptions' ) );
 		return '';
 	}
 
 	/**
-	 * The next billing date, if it's still in the future and no renewal for it has been started.
+	 * Claim the next billing date (so no renewal can start for it while the customer's change is written),
+	 * if it's still in the future and nobody has claimed it. The caller releases it after writing.
 	 *
 	 * @param Subscription $sub Subscription.
 	 */
-	private static function open_next( Subscription $sub ): ?DateTimeImmutable {
+	private static function hold_next( Subscription $sub ): ?DateTimeImmutable {
 		$next = $sub->next_payment();
-		if ( null === $next || $next <= new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) ) || RenewalLock::claimed( $sub->id(), $next ) ) {
+		if ( null === $next || $next <= new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) ) || ! RenewalLock::take( $sub->id(), $next ) ) {
 			return null;
 		}
 		return $next;

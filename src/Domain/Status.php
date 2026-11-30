@@ -29,7 +29,7 @@ final class Status {
 		self::ACTIVE         => array( self::PAUSED, self::PAST_DUE, self::PENDING_CANCEL, self::CANCELLED, self::EXPIRED ),
 		self::PAUSED         => array( self::ACTIVE, self::PENDING_CANCEL, self::CANCELLED ),
 		self::PAST_DUE       => array( self::ACTIVE, self::PENDING_CANCEL, self::CANCELLED ),
-		self::PENDING_CANCEL => array( self::ACTIVE, self::CANCELLED ),
+		self::PENDING_CANCEL => array( self::ACTIVE, self::TRIAL, self::PAUSED, self::PAST_DUE, self::CANCELLED ), // Undo a cancel back to where it was.
 		self::CANCELLED      => array(),
 		self::EXPIRED        => array(),
 	);

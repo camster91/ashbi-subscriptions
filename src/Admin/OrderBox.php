@@ -202,7 +202,11 @@ final class OrderBox {
 					$fresh->set_next_payment( $fresh->frequency()->next( $now, $fresh->anchor_day() ) );
 				}
 			}
-			if ( null === $fresh || ! $fresh->move_to( self::ACTIONS[ $action ], $by ) ) {
+			$to = self::ACTIONS[ $action ];
+			if ( 'resume' === $action && null !== $fresh && Status::PENDING_CANCEL === $fresh->status() ) {
+				$to = \Ashbi\Subscriptions\Account\Actions::undo_cancel_target( $fresh );
+			}
+			if ( null === $fresh || ! $fresh->move_to( $to, $by ) ) {
 				$problems[] = __( 'That change is not possible for this subscription right now.', 'ashbi-subscriptions' );
 			}
 		}
