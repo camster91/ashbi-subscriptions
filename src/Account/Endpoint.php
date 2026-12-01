@@ -31,6 +31,7 @@ final class Endpoint {
 		add_filter( 'woocommerce_endpoint_' . self::SLUG . '_title', array( self::class, 'title' ) );
 		add_action( 'woocommerce_account_' . self::SLUG . '_endpoint', array( self::class, 'render' ) );
 		add_action( 'init', array( self::class, 'maybe_flush' ), 99 );
+		add_action( 'wp_enqueue_scripts', array( self::class, 'enqueue' ) );
 	}
 
 	/**
@@ -79,8 +80,18 @@ final class Endpoint {
 	 * @param string $value Endpoint value: '' for the list, or a subscription ID.
 	 */
 	public static function render( $value = '' ): void {
+		echo '<div class="ashbsb-ui ashbsb-account"' . \Ashbi\Subscriptions\Looks::attributes() . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- attributes() escapes.
+		self::render_inner( is_scalar( $value ) ? (string) $value : '' );
+		echo '</div>';
+	}
+
+	/**
+	 * The page content inside the kit wrapper.
+	 *
+	 * @param string $value Endpoint value.
+	 */
+	private static function render_inner( string $value ): void {
 		$user  = get_current_user_id();
-		$value = is_scalar( $value ) ? (string) $value : '';
 		if ( '' === $value ) {
 			wc_get_template( 'myaccount/ashbsb-subscriptions.php', array( 'subscriptions' => Subscription::for_customer( $user ) ), '', ASHBSB_DIR . 'templates/' );
 			return;
@@ -106,6 +117,15 @@ final class Endpoint {
 			'',
 			ASHBSB_DIR . 'templates/'
 		);
+	}
+
+	/**
+	 * Kit styles on the Subscriptions page only.
+	 */
+	public static function enqueue(): void {
+		if ( function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( self::SLUG ) ) {
+			\Ashbi\Subscriptions\Looks::enqueue();
+		}
 	}
 
 	/**

@@ -49,7 +49,7 @@ final class BuyBox {
 		if ( null === Plan::for_product( wc_get_product( get_queried_object_id() ) ) ) {
 			return;
 		}
-		wp_enqueue_style( 'ashbsb-ui', ASHBSB_URL . 'assets/ashbi-ui/front.css', array(), ASHBSB_VERSION );
+		\Ashbi\Subscriptions\Looks::enqueue();
 		wp_enqueue_style( 'ashbsb-buybox', ASHBSB_URL . 'assets/css/buybox.css', array( 'ashbsb-ui' ), ASHBSB_VERSION );
 	}
 
@@ -77,7 +77,7 @@ final class BuyBox {
 			$sub_label = __( 'Subscribe', 'ashbi-subscriptions' );
 		}
 
-		$out  = '<fieldset class="ashbsb-ui ashbsb-buybox" data-ashbsb-look="minimal">';
+		$out  = '<fieldset class="ashbsb-ui ashbsb-buybox"' . \Ashbi\Subscriptions\Looks::attributes() . '>';
 		$out .= '<input type="hidden" name="ashbsb_product" value="' . esc_attr( (string) $product->get_id() ) . '">';
 		$out .= '<legend class="screen-reader-text">' . esc_html__( 'How would you like to buy?', 'ashbi-subscriptions' ) . '</legend>';
 		$out .= '<label class="ashbsb-buybox__option"><input type="radio" name="ashbsb_purchase" value="one_time" checked> <span class="ashbsb-buybox__name">' . esc_html__( 'One-time purchase', 'ashbi-subscriptions' ) . '</span> <span class="ashbsb-buybox__price">' . wp_kses_post( wc_price( $base_shown ) ) . '</span></label>';

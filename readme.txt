@@ -1,33 +1,96 @@
 === Ashbi Subscriptions ===
 Contributors: camster91
-Tags: subscriptions, woocommerce, recurring payments, subscribe and save
+Tags: subscriptions, woocommerce, recurring payments, subscribe and save, stripe
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 0.1.0
+Stable tag: 1.0.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Simple subscriptions for WooCommerce. Each subscription is a normal WooCommerce order, and each renewal is a new order.
+Simple "subscribe and save" for WooCommerce. Every subscription is a normal order, and every renewal is a new order.
 
 == Description ==
 
-Ashbi Subscriptions keeps things simple by letting WooCommerce do the heavy lifting.
+Ashbi Subscriptions adds a "Subscribe and save" option to your WooCommerce products. It keeps things simple by letting WooCommerce do the heavy lifting.
 
-* The first order is the subscription. Its schedule is saved on that order.
-* Every renewal is a normal WooCommerce order, so stock, emails, taxes and reports keep working.
-* No extra database tables.
+* **The first order is the subscription.** Its schedule is saved on that order. No extra database tables, no custom post types.
+* **Every renewal is a normal WooCommerce order.** Stock, emails, taxes, shipping and reports keep working the way you know.
+* **Automatic card renewals with Stripe.** Renewals are charged to the saved card through the official WooCommerce Stripe plugin. This plugin never sees or stores card details.
+* **Manual renewals for every other payment method.** The renewal order is created and the customer gets WooCommerce's invoice email with a pay link.
 
-This is an early development version. Selling and charging arrive in later releases.
+= For shoppers =
 
-No tracking, no upsells and no remote requests. Card details are never stored by this plugin.
+* "One-time purchase" or "Subscribe and save" on the product page, with a choice of how often.
+* Clear terms in the cart and at checkout, like "$19.80 every 2 weeks until you cancel". Classic and block checkout.
+* A Subscriptions page in My Account: skip the next order, pause for 1 to 3 orders, resume, cancel in two clicks (it ends at the end of the paid period), pay a failed renewal, and change the saved card.
+* A reminder email a few days before each renewal.
+
+= For store owners =
+
+* Per product: turn subscriptions on, choose the frequencies (weekly to yearly), a discount and an optional free trial.
+* A "Subscriptions" view on the Orders screen, and a Subscription box on each order to pause, resume, cancel or change the next date.
+* Failed card payments are retried after 1, 3 and 5 days (you can change this). After the last try the subscription is on hold ("payment failed") and the customer gets a pay link. Nothing is charged again until they pay.
+* If the customer's bank asks them to approve a payment (3D Secure), they get an email with a link to approve it.
+* Emails are normal WooCommerce emails you can turn on or off and override in your theme: renewal reminder, payment failed, approve your payment, paused, cancelled.
+* Storefront look settings: four looks, light/dark/auto and your accent colour.
+* Works with WooCommerce's High-Performance Order Storage (HPOS) on or off.
+
+= Not included =
+
+To stay simple, version 1 doesn't do: PayPal automatic renewals, variable products, different frequencies in one cart, switching plans, sign-up fees, instalments, recurring coupons, a REST API, or importing from other subscription plugins.
+
+= Privacy =
+
+No tracking, no upsells and no remote requests from this plugin. Subscription details live on the store's own orders, so WooCommerce's personal data exporter and eraser cover them. Card payments are handled by the WooCommerce Stripe plugin.
 
 == Installation ==
 
 1. Install and activate WooCommerce 9.0 or newer.
-2. Upload and activate Ashbi Subscriptions.
+2. For automatic card renewals, install the official WooCommerce Stripe Payment Gateway and turn on "saved cards" in its settings.
+3. Upload and activate Ashbi Subscriptions.
+4. Edit a product, open the "Subscription" tab, turn it on and pick the frequencies.
+5. Optional: WooCommerce → Settings → Subscriptions for reminders, retries and the look.
+
+== Frequently Asked Questions ==
+
+= Which payment methods renew automatically? =
+
+Cards through the official WooCommerce Stripe plugin, with its "saved cards" setting on. Every other payment method renews manually: the customer gets an invoice email with a pay link.
+
+= What happens when a card is declined? =
+
+The renewal is tried again after 1, 3 and 5 days. If it still fails, the subscription is put on hold and the customer gets a "payment failed" email with a pay link. When they pay, the subscription carries on from the next date. They aren't charged for the time it was on hold.
+
+= Can a customer cancel by themselves? =
+
+Yes, from My Account → Subscriptions, in two clicks. The subscription stays active until the end of the period they already paid for, and they get a confirmation email. They can change their mind before then.
+
+= Does a guest need an account? =
+
+Yes. When the cart has a subscription, an account is created at checkout so the customer can manage it later.
+
+= Does it work with the block checkout? =
+
+Yes, with both the block checkout and the classic checkout.
+
+= Can I change how the emails or the account page look? =
+
+Yes. Copy the templates from the plugin's `templates` folder into `yourtheme/woocommerce/` and edit them there.
+
+= What happens to subscriptions if I delete the plugin? =
+
+The plugin's settings and scheduled jobs are removed. Orders stay, because they're your store's order history.
+
+== Screenshots ==
+
+1. The subscribe box on a product page.
+2. Subscription terms at checkout.
+3. The Subscriptions page in My Account.
+4. The Subscription box on an order.
+5. Settings.
 
 == Changelog ==
 
-= 0.1.0 =
-* Foundation: billing dates, status rules, subscription saved on the WooCommerce order, and a guard against double charges.
+= 1.0.0 =
+* First public release: subscribe and save on products, renewals as normal WooCommerce orders, automatic Stripe card renewals, retries and payment-failed handling, customer self-service in My Account, emails, admin tools and look settings.

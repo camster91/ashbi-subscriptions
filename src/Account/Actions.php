@@ -136,8 +136,8 @@ final class Actions {
 					$order->update_meta_data( self::REASON, $reason );
 					$order->save();
 				}
-				/* translators: %s: the customer's reason. */
-				$note = '' !== $reason ? $by . ' — ' . sprintf( __( 'reason: %s', 'ashbi-subscriptions' ), $reason ) : $by;
+				// The reason stays in its own meta (covered by WooCommerce's personal data eraser), not in the note.
+				$note = '' !== $reason ? __( 'by the customer — reason given (see the Subscription box)', 'ashbi-subscriptions' ) : $by;
 				return Subscription::get_fresh( $sub->id() )?->move_to( Status::PENDING_CANCEL, $note ) ? '' : self::busy();
 
 			case 'keep':

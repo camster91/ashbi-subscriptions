@@ -28,6 +28,9 @@ final class Settings {
 		add_action( 'woocommerce_update_options_ashbsb', array( self::class, 'save' ) );
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . self::REMINDER_DAYS, array( self::class, 'clamp_days' ) );
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . self::RETRY_DAYS, array( self::class, 'clean_retry_days' ) );
+		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::LOOK, array( \Ashbi\Subscriptions\Looks::class, 'clean_look' ) );
+		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::THEME, array( \Ashbi\Subscriptions\Looks::class, 'clean_theme' ) );
+		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::ACCENT, array( \Ashbi\Subscriptions\Looks::class, 'clean_accent' ) );
 	}
 
 	/**
@@ -74,6 +77,48 @@ final class Settings {
 			array(
 				'type' => 'sectionend',
 				'id'   => 'ashbsb_options',
+			),
+			array(
+				'title' => __( 'Storefront look', 'ashbi-subscriptions' ),
+				'type'  => 'title',
+				'desc'  => __( 'How the subscribe box on product pages and the Subscriptions page in My Account look.', 'ashbi-subscriptions' ),
+				'id'    => 'ashbsb_looks',
+			),
+			array(
+				'title'   => __( 'Look', 'ashbi-subscriptions' ),
+				'id'      => \Ashbi\Subscriptions\Looks::LOOK,
+				'type'    => 'select',
+				'default' => 'minimal',
+				'options' => array(
+					'minimal'   => __( 'Minimal', 'ashbi-subscriptions' ),
+					'editorial' => __( 'Editorial', 'ashbi-subscriptions' ),
+					'bold'      => __( 'Bold', 'ashbi-subscriptions' ),
+					'glass'     => __( 'Glass', 'ashbi-subscriptions' ),
+				),
+			),
+			array(
+				'title'   => __( 'Theme', 'ashbi-subscriptions' ),
+				'desc'    => __( 'Dark uses light text and no background of its own, so only pick it if your store’s background is dark.', 'ashbi-subscriptions' ),
+				'desc_tip' => true,
+				'id'      => \Ashbi\Subscriptions\Looks::THEME,
+				'type'    => 'select',
+				'default' => 'light',
+				'options' => array(
+					'light' => __( 'Light', 'ashbi-subscriptions' ),
+					'dark'  => __( 'Dark (for stores with a dark background)', 'ashbi-subscriptions' ),
+					'auto'  => __( 'Match the visitor’s device (for stores that switch to a dark background)', 'ashbi-subscriptions' ),
+				),
+			),
+			array(
+				'title'   => __( 'Accent colour', 'ashbi-subscriptions' ),
+				'id'      => \Ashbi\Subscriptions\Looks::ACCENT,
+				'type'    => 'color',
+				'default' => \Ashbi\Subscriptions\Looks::DEFAULT_ACCENT,
+				'css'     => 'width:7em;',
+			),
+			array(
+				'type' => 'sectionend',
+				'id'   => 'ashbsb_looks',
 			),
 		);
 	}

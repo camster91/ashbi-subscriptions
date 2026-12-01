@@ -3,7 +3,7 @@
  * Plugin Name:       Ashbi Subscriptions
  * Plugin URI:        https://github.com/camster91/ashbi-subscriptions
  * Description:       Simple subscriptions for WooCommerce. Each subscription is a normal WooCommerce order, and each renewal is a new order.
- * Version:           0.1.0
+ * Version:           1.0.0
  * Requires at least: 6.6
  * Requires PHP:      8.2
  * Requires Plugins:  woocommerce
@@ -13,13 +13,14 @@
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       ashbi-subscriptions
  * WC requires at least: 9.0
+ * WC tested up to:      11.3
  *
  * @package AshbiSubscriptions
  */
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'ASHBSB_VERSION', '0.1.0' );
+define( 'ASHBSB_VERSION', '1.0.0' );
 define( 'ASHBSB_FILE', __FILE__ );
 define( 'ASHBSB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ASHBSB_URL', plugin_dir_url( __FILE__ ) );

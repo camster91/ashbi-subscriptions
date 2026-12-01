@@ -1,0 +1,15 @@
+/.git
+/.github
+/.wordpress-org
+/.superpowers
+/docs
+/tests
+/node_modules
+/vendor
+.distignore
+.gitignore
+.gitattributes
+.wp-env.json
+composer.json
+composer.lock
+phpunit.xml.dist
