@@ -36,6 +36,20 @@ final class OrderCapture {
 		add_action( 'woocommerce_checkout_create_order_line_item', array( self::class, 'line_item' ), 10, 3 );
 		add_action( 'woocommerce_checkout_create_order', array( self::class, 'order' ) );
 		add_action( 'woocommerce_store_api_checkout_update_order_meta', array( self::class, 'order' ) );
+		add_filter( 'woocommerce_hidden_order_itemmeta', array( self::class, 'hide_line_meta' ) );
+	}
+
+	/**
+	 * Keep our internal line-item meta out of the admin order screen (the Subscription box shows it in words).
+	 *
+	 * @param string[] $keys Hidden meta keys.
+	 * @return string[]
+	 */
+	public static function hide_line_meta( $keys ): array {
+		$keys   = is_array( $keys ) ? $keys : array();
+		$keys[] = self::LINE_FREQUENCY;
+		$keys[] = self::UNIT_PRICE;
+		return $keys;
 	}
 
 	/**

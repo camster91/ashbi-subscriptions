@@ -59,6 +59,7 @@ $detail = $out( (string) $sub->id() );
 ashbsb_check( false !== strpos( $detail, (string) wp_date( (string) get_option( 'date_format' ), $next->getTimestamp() ) ), 'next date shown' );
 ashbsb_check( false !== strpos( $detail, 'Page test beans' ) && false !== strpos( $detail, 'Cash on delivery' ) && false !== strpos( $detail, 'Then $15 every month.' ), 'items, payment method and plan shown' );
 ashbsb_check( false !== strpos( $detail, 'value="skip"' ) && false !== strpos( $detail, 'value="pause"' ) && false === strpos( $detail, 'value="resume"' ), 'active: skip and pause, no resume' );
+ashbsb_check( 2 <= substr_count( $detail, 'ashbsb-button' ) && false !== strpos( $detail, 'ashbsb-button is-quiet' ), 'actions use the kit buttons (cancel is the quiet one)' );
 ashbsb_check( false === strpos( $detail, 'value="cancel"' ) && false !== strpos( $detail, 'ashbsb_confirm=cancel' ), 'cancel is a first click, not a form' );
 $_GET['ashbsb_confirm'] = 'cancel';
 $confirm = $out( (string) $sub->id() );
