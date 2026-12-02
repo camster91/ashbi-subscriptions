@@ -26,7 +26,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class StripeGateway implements Charger {
 
-	public const MIN_VERSION = '9.0.0';
+	public const MIN_VERSION = '10.0.0'; // WC_Stripe_Order_Helper's instance methods arrived in 10.0.
 	public const OUR_INTENT  = '_ashbsb_charge_intent';
 
 	/**

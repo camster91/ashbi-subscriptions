@@ -20,7 +20,7 @@ ashbsb_check( defined( 'WC_STRIPE_VERSION' ) && class_exists( 'WC_Stripe_Order_H
 ashbsb_use_test_stripe();
 
 // Version and method checks.
-ashbsb_check( StripeGateway::supports_version( '9.0.0' ) && StripeGateway::supports_version( '11.2.0' ) && ! StripeGateway::supports_version( '8.9.9' ), 'needs Stripe 9.0 or newer' );
+ashbsb_check( StripeGateway::supports_version( '10.0.0' ) && StripeGateway::supports_version( '11.2.0' ) && ! StripeGateway::supports_version( '9.6.0' ), 'needs Stripe 10.0 or newer' );
 ashbsb_check( StripeGateway::is_stripe( 'stripe' ) && StripeGateway::is_stripe( 'stripe_sepa' ) && ! StripeGateway::is_stripe( 'cheque' ) && ! StripeGateway::is_stripe( 'stripey' ), 'stripe method ids' );
 ashbsb_check( StripeGateway::available( 'stripe_ashbsbtest' ), 'stand-in gateway available' );
 ashbsb_check( ! StripeGateway::available( 'stripe_missing' ) && ! StripeGateway::available( 'cheque' ), 'unknown or non-Stripe methods are not' );

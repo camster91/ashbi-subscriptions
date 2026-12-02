@@ -97,6 +97,10 @@ ashbsb_check( 14 === Settings::reminder_days(), 'saved value clamped to 14, got 
 WC_Admin_Settings::save_fields( Settings::fields(), array( Settings::REMINDER_DAYS => '-4' ) );
 ashbsb_check( 0 === Settings::reminder_days(), 'negative clamped to 0' );
 WC_Admin_Settings::save_fields( Settings::fields(), array( Settings::REMINDER_DAYS => '3' ) );
+// save_fields() saved every other field on the page as blank; put them back to their defaults.
+foreach ( array( Settings::RETRY_DAYS, \Ashbi\Subscriptions\Looks::LOOK, \Ashbi\Subscriptions\Looks::THEME, \Ashbi\Subscriptions\Looks::ACCENT ) as $ashbsb_opt ) {
+	delete_option( $ashbsb_opt );
+}
 ashbsb_check( isset( apply_filters( 'woocommerce_settings_tabs_array', array() )['ashbsb'] ), 'settings tab added' );
 
 echo "OK emails\n";

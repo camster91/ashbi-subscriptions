@@ -91,7 +91,11 @@ final class Handler {
 			case 'resume':
 				return __( 'Your subscription is active again.', 'ashbi-subscriptions' );
 			case 'cancel':
-				return __( 'Your subscription is cancelled. We’ve emailed you a confirmation.', 'ashbi-subscriptions' );
+				$emails = function_exists( 'WC' ) ? WC()->mailer()->get_emails() : array();
+				$sends  = isset( $emails['Ashbsb_Cancelled'] ) && $emails['Ashbsb_Cancelled']->is_enabled();
+				return $sends
+					? __( 'Your subscription is cancelled. We’ve emailed you a confirmation.', 'ashbi-subscriptions' )
+					: __( 'Your subscription is cancelled.', 'ashbi-subscriptions' );
 			case 'keep':
 				return __( 'Your subscription will continue.', 'ashbi-subscriptions' );
 			case 'card':

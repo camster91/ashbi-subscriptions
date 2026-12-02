@@ -39,8 +39,13 @@ jobs:
           node-version: '22'
       - run: npm install -g @wordpress/env
       - run: wp-env start
-      - name: Activate the plugin (mapped, so the folder is always ashbi-subscriptions)
-        run: wp-env run cli wp plugin activate ashbi-subscriptions
+      - name: Install WooCommerce and the Stripe plugin (by slug, so the folders keep their real names)
+        run: wp-env run cli wp plugin install woocommerce woocommerce-gateway-stripe
+      - name: Activate WooCommerce, Stripe and the plugin together
+        run: |
+          wp-env run cli wp plugin activate woocommerce woocommerce-gateway-stripe ashbi-subscriptions
+          wp-env run cli wp plugin list --fields=name,status,version
+          wp-env run cli wp plugin is-active ashbi-subscriptions
       - name: Set order storage (HPOS ${{ matrix.hpos }})
         run: |
           if [ "${{ matrix.hpos }}" = "yes" ]; then
@@ -62,6 +67,11 @@ jobs:
           done
       - name: WooCommerce missing
         run: bash tests/integration/no-woocommerce.sh
+      - name: Show WordPress errors
+        if: failure()
+        run: |
+          wp-env run cli wp plugin list --fields=name,status,version || true
+          wp-env run cli bash -c 'tail -n 80 wp-content/debug.log 2>/dev/null || echo "no debug.log"' || true
 
   plugin-check:
     runs-on: ubuntu-latest
@@ -73,7 +83,8 @@ jobs:
           rsync -a ./ build/ashbi-subscriptions/ \
             --exclude .git --exclude .github --exclude build --exclude tests --exclude docs \
             --exclude vendor --exclude 'composer.*' --exclude phpunit.xml.dist --exclude .wp-env.json \
-            --exclude .gitignore --exclude .superpowers
+            --exclude .gitignore --exclude .gitattributes --exclude .distignore --exclude .superpowers \
+            --exclude .wordpress-org
       - uses: WordPress/plugin-check-action@v1
         with:
           build-dir: build/ashbi-subscriptions

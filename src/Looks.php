@@ -69,7 +69,11 @@ final class Looks {
 	 * @param mixed $value Value.
 	 */
 	public static function clean_accent( $value ): string {
-		$hex = is_string( $value ) ? sanitize_hex_color( trim( $value ) ) : null;
+		$raw = is_string( $value ) ? trim( $value ) : '';
+		if ( '' !== $raw && '#' !== $raw[0] ) {
+			$raw = '#' . $raw; // Typed without the "#".
+		}
+		$hex = '' !== $raw ? sanitize_hex_color( $raw ) : null;
 		if ( ! is_string( $hex ) || '' === $hex ) {
 			return self::DEFAULT_ACCENT;
 		}
