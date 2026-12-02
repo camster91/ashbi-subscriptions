@@ -42,7 +42,10 @@ jobs:
       - name: Install WooCommerce and the Stripe plugin (by slug, so the folders keep their real names)
         run: wp-env run cli wp plugin install woocommerce woocommerce-gateway-stripe --activate
       - name: Activate the plugin (mapped, so the folder is always ashbi-subscriptions)
-        run: wp-env run cli wp plugin activate ashbi-subscriptions
+        run: |
+          wp-env run cli wp plugin activate ashbi-subscriptions --debug 2>&1 | tail -n 40
+          wp-env run cli wp plugin list --fields=name,status,version
+          wp-env run cli wp plugin is-active ashbi-subscriptions
       - name: Set order storage (HPOS ${{ matrix.hpos }})
         run: |
           if [ "${{ matrix.hpos }}" = "yes" ]; then
