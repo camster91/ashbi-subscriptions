@@ -39,6 +39,8 @@ jobs:
           node-version: '22'
       - run: npm install -g @wordpress/env
       - run: wp-env start
+      - name: Install WooCommerce and the Stripe plugin (by slug, so the folders keep their real names)
+        run: wp-env run cli wp plugin install woocommerce woocommerce-gateway-stripe --activate
       - name: Activate the plugin (mapped, so the folder is always ashbi-subscriptions)
         run: wp-env run cli wp plugin activate ashbi-subscriptions
       - name: Set order storage (HPOS ${{ matrix.hpos }})
