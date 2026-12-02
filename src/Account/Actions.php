@@ -131,14 +131,18 @@ final class Actions {
 			case 'cancel':
 				$reason = isset( $input['reason'] ) && is_string( $input['reason'] ) ? trim( sanitize_textarea_field( wp_strip_all_tags( $input['reason'] ) ) ) : '';
 				$reason = mb_substr( $reason, 0, 500 );
-				$order  = $sub->order();
+				// The reason stays in its own meta (covered by WooCommerce's personal data eraser), not in the note,
+				// and is only kept once the cancel went through.
+				$note = '' !== $reason ? __( 'by the customer — reason given (see the Subscription box)', 'ashbi-subscriptions' ) : $by;
+				if ( ! Subscription::get_fresh( $sub->id() )?->move_to( Status::PENDING_CANCEL, $note ) ) {
+					return self::busy();
+				}
 				if ( '' !== $reason ) {
+					$order = Subscription::get_fresh( $sub->id() )->order();
 					$order->update_meta_data( self::REASON, $reason );
 					$order->save();
 				}
-				// The reason stays in its own meta (covered by WooCommerce's personal data eraser), not in the note.
-				$note = '' !== $reason ? __( 'by the customer — reason given (see the Subscription box)', 'ashbi-subscriptions' ) : $by;
-				return Subscription::get_fresh( $sub->id() )?->move_to( Status::PENDING_CANCEL, $note ) ? '' : self::busy();
+				return '';
 
 			case 'keep':
 				return $sub->move_to( self::undo_cancel_target( $sub ), $by ) ? '' : self::busy();

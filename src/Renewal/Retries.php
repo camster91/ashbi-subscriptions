@@ -33,6 +33,21 @@ final class Retries {
 	public static function register(): void {
 		add_action( 'ashbsb_renewal_failed', array( self::class, 'after_failure' ), 10, 2 );
 		add_action( self::HOOK, array( self::class, 'run_job' ) );
+		add_filter( 'woocommerce_email_enabled_customer_failed_order', array( self::class, 'quiet_failed_email' ), 10, 2 );
+	}
+
+	/**
+	 * WooCommerce's own "order failed" customer email would arrive on the first decline, while retries are still
+	 * to come. Our payment-failed email (with the pay link) goes out after the last one instead.
+	 *
+	 * @param bool  $enabled Whether the email is on.
+	 * @param mixed $order   The order.
+	 */
+	public static function quiet_failed_email( $enabled, $order ): bool {
+		if ( $order instanceof WC_Order && '' !== (string) $order->get_meta( Subscription::PARENT ) ) {
+			return false;
+		}
+		return (bool) $enabled;
 	}
 
 	/**
@@ -58,7 +73,9 @@ final class Retries {
 		$days  = Settings::retry_days();
 
 		if ( $count < count( $days ) && function_exists( 'as_schedule_single_action' ) ) {
-			$at = $first + $days[ $count ] * DAY_IN_SECONDS;
+			// Counted from the first failure, but never sooner than a day from now: after a cron stall,
+			// overdue retries back to back can look like card testing to the bank.
+			$at = max( $first + $days[ $count ] * DAY_IN_SECONDS, time() + DAY_IN_SECONDS );
 			$renewal->update_meta_data( self::COUNT, (string) ( $count + 1 ) );
 			$renewal->save();
 			as_unschedule_all_actions( self::HOOK, array( $renewal->get_id() ), Schedule::GROUP );
@@ -107,6 +124,7 @@ final class Retries {
 		$key = 'pay-' . $renewal_id;
 		if ( ! Mutex::acquire( $key ) ) {
 			if ( function_exists( 'as_schedule_single_action' ) ) {
+				as_unschedule_all_actions( self::HOOK, array( $renewal_id ), Schedule::GROUP );
 				as_schedule_single_action( time() + 5 * MINUTE_IN_SECONDS, self::HOOK, array( $renewal_id ), Schedule::GROUP );
 			}
 			return;
@@ -122,6 +140,15 @@ final class Retries {
 			}
 			$payer = Runner::payer( $sub );
 			if ( ! $payer instanceof AutoPayer ) {
+				// Stripe is gone or the payment method changed: stop retrying and send the pay link.
+				$sub->move_to(
+					Status::PAST_DUE,
+					sprintf(
+						/* translators: %d: renewal order number. */
+						__( 'renewal order #%d can no longer be charged automatically', 'ashbi-subscriptions' ),
+						$renewal->get_id()
+					)
+				);
 				return;
 			}
 			$outcome = $payer->charger()->charge( $renewal );

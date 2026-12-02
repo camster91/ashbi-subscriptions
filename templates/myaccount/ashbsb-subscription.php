@@ -39,7 +39,8 @@ $form   = static function ( string $action, string $label, string $extra = '', s
 			<?php if ( null !== $next && in_array( $status, array( 'active', 'trial' ), true ) ) : ?>
 				<tr><th scope="row"><?php esc_html_e( 'Next order', 'ashbi-subscriptions' ); ?></th><td><?php echo esc_html( (string) wp_date( $fmt, $next->getTimestamp() ) ); ?></td></tr>
 			<?php elseif ( null !== $next && 'pending_cancel' === $status ) : ?>
-				<tr><th scope="row"><?php esc_html_e( 'Active until', 'ashbi-subscriptions' ); ?></th><td><?php echo esc_html( (string) wp_date( $fmt, $next->getTimestamp() ) ); ?></td></tr>
+				<?php $ashbsb_was_on = in_array( \Ashbi\Subscriptions\Account\Actions::undo_cancel_target( $sub ), array( 'active', 'trial' ), true ); ?>
+				<tr><th scope="row"><?php echo $ashbsb_was_on ? esc_html__( 'Active until', 'ashbi-subscriptions' ) : esc_html__( 'Ends', 'ashbi-subscriptions' ); ?></th><td><?php echo esc_html( (string) wp_date( $fmt, $next->getTimestamp() ) ); ?></td></tr>
 			<?php endif; ?>
 			<?php if ( 'paused' === $status && null !== $until ) : ?>
 				<tr><th scope="row"><?php esc_html_e( 'Restarts', 'ashbi-subscriptions' ); ?></th><td><?php echo esc_html( (string) wp_date( $fmt, $until->getTimestamp() ) ); ?></td></tr>
@@ -117,7 +118,8 @@ $form   = static function ( string $action, string $label, string $extra = '', s
 			if ( array() !== $cards ) {
 				$opts = '';
 				foreach ( $cards as $card ) {
-					$opts .= '<option value="' . esc_attr( (string) $card->get_id() ) . '">' . esc_html( wp_strip_all_tags( $card->get_display_name() ) ) . '</option>';
+					$ashbsb_in_use = class_exists( 'WC_Stripe_Order_Helper' ) && (string) \WC_Stripe_Order_Helper::get_instance()->get_stripe_source_id( $order ) === (string) $card->get_token();
+					$opts         .= '<option value="' . esc_attr( (string) $card->get_id() ) . '"' . ( $ashbsb_in_use ? ' selected' : '' ) . '>' . esc_html( wp_strip_all_tags( $card->get_display_name() ) ) . ( $ashbsb_in_use ? ' ' . esc_html__( '(in use)', 'ashbi-subscriptions' ) : '' ) . '</option>';
 				}
 				$form( 'card', __( 'Use this card', 'ashbi-subscriptions' ), '<label for="ashbsb_token">' . esc_html__( 'Saved card', 'ashbi-subscriptions' ) . '</label> <select id="ashbsb_token" name="ashbsb_token">' . $opts . '</select>' );
 			}
