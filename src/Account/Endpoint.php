@@ -125,6 +125,7 @@ final class Endpoint {
 	public static function enqueue(): void {
 		if ( function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( self::SLUG ) ) {
 			\Ashbi\Subscriptions\Looks::enqueue();
+			wp_enqueue_style( 'ashbsb-account', ASHBSB_URL . 'assets/css/account.css', array( 'ashbsb-ui' ), ASHBSB_VERSION );
 		}
 	}
 

@@ -27,7 +27,7 @@ $form   = static function ( string $action, string $label, string $extra = '', s
 		<?php echo $extra; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts below. ?>
 		<input type="hidden" name="ashbsb_sub" value="<?php echo esc_attr( (string) $sub->id() ); ?>" />
 		<input type="hidden" name="ashbsb_nonce" value="<?php echo esc_attr( wp_create_nonce( 'ashbsb_account_' . $sub->id() ) ); ?>" />
-		<button type="submit" class="button" name="ashbsb_action" value="<?php echo esc_attr( $action ); ?>"><?php echo esc_html( $label ); ?></button>
+		<button type="submit" class="button ashbsb-button<?php echo 'cancel' === $action ? ' is-quiet' : ''; ?>" name="ashbsb_action" value="<?php echo esc_attr( $action ); ?>"><?php echo esc_html( $label ); ?></button>
 	</form>
 	<?php
 };
@@ -65,7 +65,7 @@ $form   = static function ( string $action, string $label, string $extra = '', s
 
 	<?php if ( in_array( 'pay', $actions, true ) && '' !== $pay_url ) : ?>
 		<p class="woocommerce-error ashbsb-past-due"><?php esc_html_e( 'Your last payment didn’t go through, so your subscription is on hold.', 'ashbi-subscriptions' ); ?>
-			<a class="button" href="<?php echo esc_url( $pay_url ); ?>"><?php esc_html_e( 'Pay now', 'ashbi-subscriptions' ); ?></a></p>
+			<a class="button ashbsb-button" href="<?php echo esc_url( $pay_url ); ?>"><?php esc_html_e( 'Pay now', 'ashbi-subscriptions' ); ?></a></p>
 	<?php endif; ?>
 
 	<?php if ( $confirm && in_array( 'cancel', $actions, true ) ) : ?>
@@ -107,7 +107,7 @@ $form   = static function ( string $action, string $label, string $extra = '', s
 			}
 			if ( in_array( 'cancel', $actions, true ) ) :
 				?>
-				<a class="button ashbsb-cancel-link" href="<?php echo esc_url( add_query_arg( 'ashbsb_confirm', 'cancel', $url ) ); ?>"><?php esc_html_e( 'Cancel subscription', 'ashbi-subscriptions' ); ?></a>
+				<a class="button ashbsb-button is-quiet ashbsb-cancel-link" href="<?php echo esc_url( add_query_arg( 'ashbsb_confirm', 'cancel', $url ) ); ?>"><?php esc_html_e( 'Cancel subscription', 'ashbi-subscriptions' ); ?></a>
 			<?php endif; ?>
 		</div>
 

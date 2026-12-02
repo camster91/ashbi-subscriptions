@@ -92,4 +92,8 @@ foreach ( array( 'classic' => $ashbsb_classic, 'store api' => $ashbsb_store ) as
 
 $ashbsb_cart->empty_cart();
 wp_set_current_user( 0 );
+// Internal line-item meta stays out of the admin order screen.
+$ashbsb_hidden = apply_filters( 'woocommerce_hidden_order_itemmeta', array() );
+ashbsb_check( in_array( '_ashbsb_frequency', $ashbsb_hidden, true ) && in_array( '_ashbsb_unit_price', $ashbsb_hidden, true ), 'line meta hidden in admin' );
+
 echo "OK capture\n";
