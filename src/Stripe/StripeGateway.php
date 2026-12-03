@@ -36,6 +36,74 @@ final class StripeGateway implements Charger {
 		add_filter( 'wc_stripe_force_save_payment_method', array( self::class, 'force_save' ), 10, 2 );
 		add_filter( 'ashbsb_payer', array( self::class, 'payer' ), 10, 2 );
 		add_action( 'woocommerce_payment_complete', array( self::class, 'remember_card' ) );
+		// A free trial of a virtual product makes a $0 cart, and WooCommerce then skips payment, so no card would be
+		// saved and renewals would fall back to manual. These keep Stripe in the checkout (classic, block and
+		// order-pay) so it saves the card with a SetupIntent.
+		add_filter( 'woocommerce_cart_needs_payment', array( self::class, 'cart_needs_payment' ), 10, 2 );
+		add_filter( 'woocommerce_order_needs_payment', array( self::class, 'order_needs_payment' ), 10, 3 );
+	}
+
+	/**
+	 * A cart with a subscription needs payment, even at $0, when an automatic (Stripe) gateway is available.
+	 * The Store API (block checkout) reads the same value.
+	 *
+	 * @param bool         $needs Current value.
+	 * @param WC_Cart|null $cart  Cart.
+	 */
+	public static function cart_needs_payment( $needs, $cart = null ): bool {
+		if ( $needs ) {
+			return true;
+		}
+		$cart = $cart instanceof WC_Cart ? $cart : ( function_exists( 'WC' ) ? WC()->cart : null );
+		return $cart instanceof WC_Cart && CartRules::has_subscription( $cart ) && self::any_available();
+	}
+
+	/**
+	 * A $0 first order of a subscription, paid with Stripe and not yet started, needs payment, so the block
+	 * checkout and the order-pay page send it to Stripe to save the card. Renewals and other methods are unchanged.
+	 *
+	 * @param bool          $needs  Current value.
+	 * @param WC_Order|null $order  Order.
+	 * @param string[]      $valid  Statuses that may be paid.
+	 */
+	public static function order_needs_payment( $needs, $order = null, $valid = array() ): bool {
+		if ( $needs ) {
+			return true;
+		}
+		if ( ! $order instanceof WC_Order || (float) $order->get_total() > 0 || '' !== (string) $order->get_meta( Subscription::PARENT ) ) {
+			return false;
+		}
+		if ( ! $order->has_status( is_array( $valid ) && array() !== $valid ? $valid : array( 'pending', 'failed' ) ) ) {
+			return false;
+		}
+		if ( null === OrderCapture::frequency_of( $order ) || null !== Subscription::get( $order->get_id() ) ) {
+			return false;
+		}
+		$method = (string) $order->get_payment_method();
+		return '' === $method ? self::any_available() : self::enabled( $method );
+	}
+
+	/**
+	 * Whether any enabled Stripe gateway can charge renewals automatically.
+	 */
+	private static function any_available(): bool {
+		$gateways = function_exists( 'WC' ) && WC()->payment_gateways() ? WC()->payment_gateways()->payment_gateways() : array();
+		foreach ( array_keys( (array) $gateways ) as $id ) {
+			if ( self::enabled( (string) $id ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether this Stripe gateway is turned on and can charge renewals automatically.
+	 *
+	 * @param string $method Payment method ID.
+	 */
+	private static function enabled( string $method ): bool {
+		$gateway = self::is_stripe( $method ) ? self::gateway( $method ) : null;
+		return null !== $gateway && isset( $gateway->enabled ) && 'yes' === $gateway->enabled && self::available( $method );
 	}
 
 	/**

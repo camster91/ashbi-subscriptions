@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Ashbi\Subscriptions\Emails;
 
+use Ashbi\Subscriptions\Renewal\Schedule;
 use Ashbi\Subscriptions\Subscription;
 use WC_Email;
 use WC_Order;
@@ -73,7 +74,9 @@ abstract class EmailBase extends WC_Email {
 	 * Template variables.
 	 */
 	protected function template_args( bool $plain ): array {
-		$next = null !== $this->subscription ? $this->subscription->next_payment() : null;
+		// When it will next be billed (for a timed pause: when the pause ends), else the stored date
+		// (for a period-end cancel: the last day of the paid period).
+		$next  = null !== $this->subscription ? ( Schedule::billing_time( $this->subscription ) ?? $this->subscription->next_payment() ) : null;
 		$until = null !== $this->subscription ? $this->subscription->pause_until() : null;
 		return array(
 			'subscription'       => $this->subscription,
