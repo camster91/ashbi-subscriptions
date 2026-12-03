@@ -13,3 +13,7 @@
 composer.json
 composer.lock
 phpunit.xml.dist
+/scripts
+/build
+/dist
+/ROADMAP.md
