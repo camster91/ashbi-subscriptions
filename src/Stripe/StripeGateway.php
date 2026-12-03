@@ -189,6 +189,11 @@ final class StripeGateway implements Charger {
 		if ( ! $renewal instanceof WC_Order || $renewal->is_paid() ) {
 			return self::PAID;
 		}
+		// Only an unpaid (pending or failed) renewal of a subscription that is still billable is ever charged:
+		// never a cancelled or refunded renewal, nor one whose subscription was cancelled, paused or trashed meanwhile.
+		if ( ! \Ashbi\Subscriptions\Renewal\Runner::may_charge( $renewal ) ) {
+			return self::SKIPPED;
+		}
 		if ( self::customer_paying( $renewal ) ) {
 			return self::BUSY;
 		}

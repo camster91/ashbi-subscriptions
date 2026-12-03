@@ -87,8 +87,8 @@ final class Schedule {
 			as_unschedule_all_actions( self::REMIND, array( $sub_id ), self::GROUP );
 
 			$sub = Subscription::get_fresh( $sub_id );
-			if ( null === $sub ) {
-				return;
+			if ( null === $sub || $sub->first_order_ended() ) {
+				return; // A trashed, cancelled or refunded first order is never billed.
 			}
 			$status = $sub->status();
 			$next   = $sub->next_payment();

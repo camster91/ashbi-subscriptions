@@ -56,6 +56,8 @@ final class AutoPayer implements Payer {
 		switch ( $outcome ) {
 			case Charger::BUSY:
 				return; // Retries::run tries again later.
+			case Charger::SKIPPED:
+				return; // Nothing to charge any more (renewal no longer unpaid, or subscription ended).
 			case Charger::PAID:
 				return; // PaymentEvents takes it from here.
 			case Charger::ACTION_NEEDED:
