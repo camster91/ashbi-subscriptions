@@ -1,6 +1,6 @@
 <?php
 /**
- * Subscription payment failed (HTML). Override by copying to yourtheme/woocommerce/emails/payment-failed.php.
+ * Subscription payment needs approval (HTML). Override by copying to yourtheme/woocommerce/emails/ashbsb-action-needed.php.
  *
  * @package AshbiSubscriptions
  * @var \Ashbi\Subscriptions\Subscription|null $subscription Null in WooCommerce's email preview.
@@ -16,9 +16,9 @@ defined( 'ABSPATH' ) || exit;
 do_action( 'woocommerce_email_header', $email_heading, $email ); ?>
 
 <p><?php /* translators: %s: customer first name. */ printf( esc_html__( 'Hi %s,', 'ashbi-subscriptions' ), esc_html( $order->get_billing_first_name() ) ); ?></p>
-<p><?php esc_html_e( 'We couldn’t take the payment for your subscription, so it is on hold. Nothing more will be charged until it is paid.', 'ashbi-subscriptions' ); ?></p>
+<p><?php esc_html_e( 'Your bank asked you to approve this subscription payment. It isn’t taken until you approve it.', 'ashbi-subscriptions' ); ?></p>
 <?php if ( '' !== $pay_url ) : ?>
-<p><a href="<?php echo esc_url( $pay_url ); ?>"><?php esc_html_e( 'Pay now to continue your subscription', 'ashbi-subscriptions' ); ?></a></p>
+<p><a href="<?php echo esc_url( $pay_url ); ?>"><?php esc_html_e( 'Approve the payment', 'ashbi-subscriptions' ); ?></a></p>
 <?php endif; ?>
 
 <?php

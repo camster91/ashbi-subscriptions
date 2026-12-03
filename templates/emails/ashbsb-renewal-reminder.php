@@ -1,6 +1,6 @@
 <?php
 /**
- * Renewal reminder (HTML). Override by copying to yourtheme/woocommerce/emails/renewal-reminder.php.
+ * Renewal reminder (HTML). Override by copying to yourtheme/woocommerce/emails/ashbsb-renewal-reminder.php.
  *
  * @package AshbiSubscriptions
  * @var \Ashbi\Subscriptions\Subscription $subscription
