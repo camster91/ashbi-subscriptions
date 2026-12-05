@@ -12,3 +12,9 @@ Ideas for versions after 1.0.0. Nothing here is built or promised yet; each need
 - **Importer from other subscription plugins.** Move existing subscriptions and saved payment methods across safely.
 - **Skip limit.** Customers can currently skip without limit; add a store setting for the most skips in a row or per year.
 - **Show the card in use under "Payment".** Display the saved card's brand and last four digits (as given by the gateway; never stored by this plugin).
+
+Follow-ups noted in the pre-release review (not needed for 1.0.0):
+
+- **One-time items in My Account.** Show the one-time products bought with the first order on the subscription's page, clearly marked as not renewing.
+- **Query tuning.** The hourly sweep and the renewal lookups query order meta by key; check them on large stores and narrow them (for example, fewer full ID lists per run) if needed.
+- **Template variable prefixes.** Give the variables passed to the email and My Account templates the plugin's prefix, keeping the old names working for themes that copied the templates.
