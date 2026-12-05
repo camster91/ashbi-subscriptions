@@ -118,7 +118,9 @@ final class AdminFields {
 				),
 			)
 		);
-		echo '</div></div>';
+		echo '</div><div class="options_group"><p class="form-field"><span class="description">';
+		esc_html_e( 'Renewals charge the price at sign-up (including any sale price at that time), minus the discount, until the customer subscribes again. Renewal shipping repeats the first order’s shipping charge. A free trial is given once per customer.', 'ashbi-subscriptions' );
+		echo '</span></p></div></div>';
 	}
 
 	/**
