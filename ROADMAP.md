@@ -1,0 +1,14 @@
+# Ashbi Subscriptions roadmap
+
+Ideas for versions after 1.0.0. Nothing here is built or promised yet; each needs its own plan, tests and Cameron's go-ahead. Everything stays free, with no upsells.
+
+- **PayPal automatic renewals.** 1.0.0 renews automatically through the WooCommerce Stripe Gateway only.
+- **Variable products.** Offer subscription plans on product variations.
+- **Mixed frequencies in one cart.** Allow, for example, a monthly and a yearly subscription in one checkout.
+- **Plan switching.** Let customers move between plans (up or down), with clear proration rules.
+- **Sign-up fees.** A one-time fee on the first order.
+- **Recurring coupons.** Coupons that apply to some or all renewals, not only the first order.
+- **REST API.** Read and manage subscriptions over the WordPress REST API, with proper permissions.
+- **Importer from other subscription plugins.** Move existing subscriptions and saved payment methods across safely.
+- **Skip limit.** Customers can currently skip without limit; add a store setting for the most skips in a row or per year.
+- **Show the card in use under "Payment".** Display the saved card's brand and last four digits (as given by the gateway; never stored by this plugin).

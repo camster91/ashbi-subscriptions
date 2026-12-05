@@ -77,14 +77,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build release copy
+      - name: Build the release ZIP and check its contents
         run: |
-          mkdir -p build/ashbi-subscriptions
-          rsync -a ./ build/ashbi-subscriptions/ \
-            --exclude .git --exclude .github --exclude build --exclude tests --exclude docs \
-            --exclude vendor --exclude 'composer.*' --exclude phpunit.xml.dist --exclude .wp-env.json \
-            --exclude .gitignore --exclude .gitattributes --exclude .distignore --exclude .superpowers \
-            --exclude .wordpress-org
+          bash scripts/package.sh
+          bash scripts/check-package.sh
+          rm -rf build && mkdir build && unzip -q dist/ashbi-subscriptions-*.zip -d build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-zip
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
       - uses: WordPress/plugin-check-action@v1
         with:
           build-dir: build/ashbi-subscriptions
