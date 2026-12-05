@@ -3,6 +3,7 @@
 /.wordpress-org
 /.superpowers
 /docs
+/README.md
 /tests
 /node_modules
 /vendor
