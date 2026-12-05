@@ -73,7 +73,7 @@ ashbsb_check( $ashbsb_got->move_to( 'paused' ), 'active -> paused' );
 ashbsb_check( ! $ashbsb_got->move_to( 'past_due' ), 'paused -> past_due refused' );
 ashbsb_check( 'paused' === Subscription::get( $ashbsb_id )->status(), 'still paused' );
 $ashbsb_notes = implode( "\n", wp_list_pluck( wc_get_order_notes( array( 'order_id' => $ashbsb_id ) ), 'content' ) );
-ashbsb_check( false !== strpos( $ashbsb_notes, 'active → paused' ), 'move noted on the order' );
+ashbsb_check( false !== strpos( $ashbsb_notes, 'Active → Paused' ), 'move noted on the order, in words' );
 ashbsb_check( false !== strpos( $ashbsb_notes, 'Subscription started: ' . $ashbsb_terms ), 'start noted on the order' );
 ashbsb_check( $ashbsb_got->move_to( 'cancelled', 'Customer asked' ), 'paused -> cancelled' );
 ashbsb_check( ! $ashbsb_got->move_to( 'active' ), 'cancelled never restarts' );
