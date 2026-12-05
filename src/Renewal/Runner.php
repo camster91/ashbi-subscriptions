@@ -107,6 +107,14 @@ final class Runner {
 			self::run( $id, $now );
 		}
 
+		// Free trials whose first renewal was made but whose "trial ended" change was lost (the status lock was busy).
+		foreach ( self::turn( 'trial', self::ids( Subscription::STATUS, Status::TRIAL ) ) as $id ) {
+			$sub = Subscription::get( $id );
+			if ( null !== $sub && Status::TRIAL === $sub->status() && array() !== $sub->renewal_ids() ) {
+				self::run( $id, $now );
+			}
+		}
+
 		// Past due with nothing unpaid: a reactivation that was missed (lock busy, or paid mid-decline).
 		foreach ( self::turn( 'past_due', $past_due ) as $id ) {
 			PaymentEvents::reactivate( $id, __( 'nothing is unpaid any more', 'ashbi-subscriptions' ) );
@@ -187,6 +195,18 @@ final class Runner {
 			}
 			Schedule::sync( $sub_id ); // Clears its jobs.
 			return null;
+		}
+
+		// A free trial whose first renewal exists has ended, even if that change was blocked by a busy lock.
+		if ( Status::TRIAL === $sub->status() && array() !== $sub->renewal_ids() ) {
+			if ( ! $sub->move_to( Status::ACTIVE, __( 'free trial ended', 'ashbi-subscriptions' ) ) ) {
+				self::retry_soon( $sub_id );
+				return null;
+			}
+			$sub = Subscription::get_fresh( $sub_id );
+			if ( null === $sub ) {
+				return null;
+			}
 		}
 
 		$status = $sub->status();
@@ -292,10 +312,14 @@ final class Runner {
 			return null;
 		}
 
-		if ( Status::TRIAL === $sub->status() ) {
-			$sub->move_to( Status::ACTIVE, __( 'free trial ended', 'ashbi-subscriptions' ) );
-		}
+		// If the status lock is busy, the trial stays labelled as a trial for now: retry in a few minutes
+		// (run() finishes it, and the hourly sweep covers a lost retry). Queued after advance(), whose
+		// reschedule would otherwise remove it.
+		$trial_left = Status::TRIAL === $sub->status() && ! $sub->move_to( Status::ACTIVE, __( 'free trial ended', 'ashbi-subscriptions' ) );
 		self::advance( Subscription::get_fresh( $sub->id() ), $due, $now );
+		if ( $trial_left ) {
+			self::retry_soon( $sub->id() );
+		}
 
 		// Another request may have cancelled the subscription (and with it this renewal) meanwhile: never ask for payment then.
 		if ( ! self::may_charge( $renewal ) ) {
