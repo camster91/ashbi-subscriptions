@@ -68,7 +68,11 @@ Yes, from My Account → Subscriptions, in two clicks. The subscription stays ac
 
 = What if I cancel, refund or trash a subscription's first order? =
 
-The subscription is cancelled straight away and is never billed again; any unpaid renewal order is cancelled too. Restoring the order from the trash does not restart it: a cancelled subscription stays cancelled. The customer can subscribe again from the product page.
+A full refund of the first order cancels the subscription straight away, and it is never billed again. WooCommerce marks an order "Refunded" once its whole total has been refunded, or when you set that status yourself. Cancelling the first order or moving it to the trash does the same. Any unpaid renewal order is cancelled too.
+
+This can't be undone: restoring the order or changing its status back does not restart the subscription, because a cancelled subscription stays cancelled. The customer can subscribe again from the product page.
+
+A partial refund of the first order (less than its total) leaves the subscription running. Refunding a renewal order, in full or in part, never cancels the subscription. To stop it, cancel it from the Subscription box on the first order.
 
 = Does a guest need an account? =
 

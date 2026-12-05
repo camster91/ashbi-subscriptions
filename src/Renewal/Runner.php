@@ -11,6 +11,7 @@ namespace Ashbi\Subscriptions\Renewal;
 
 use Ashbi\Subscriptions\Admin\Settings;
 use Ashbi\Subscriptions\Domain\Status;
+use Ashbi\Subscriptions\Mutex;
 use Ashbi\Subscriptions\RenewalLock;
 use Ashbi\Subscriptions\Subscription;
 use DateTimeImmutable;
@@ -61,53 +62,116 @@ final class Runner {
 	}
 
 	/**
-	 * Renew every billable subscription that is due (a safety net for missed jobs).
+	 * How many subscriptions of each kind one sweep looks at.
+	 */
+	public const SWEEP_BATCH = 50;
+
+	/**
+	 * Option holding where each kind's turn stopped last time (the highest subscription ID looked at).
+	 */
+	public const SWEEP_CURSOR = 'ashbsb_sweep_cursor';
+
+	/**
+	 * The safety net for missed jobs. Each kind of work is looked up on its own, and a cursor moves through each
+	 * kind, so subscriptions that stay stuck (a renewal that keeps failing, past due with an unpaid order) can't
+	 * crowd out the rest: every eligible subscription is reached within a few runs.
 	 *
 	 * @param DateTimeImmutable|null $now Now.
 	 * @return int Renewal orders created.
 	 */
 	public static function sweep( ?DateTimeImmutable $now = null ): int {
-		$now  = $now ?? new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) );
-		$made = 0;
-		foreach ( Subscription::due( $now, 50 ) as $sub ) {
-			if ( null !== self::run( $sub->id(), $now ) ) {
-				++$made;
+		$now      = ( $now ?? new DateTimeImmutable( 'now', new DateTimeZone( 'UTC' ) ) )->setTimezone( new DateTimeZone( 'UTC' ) );
+		$cut      = $now->format( 'Y-m-d H:i:s' );
+		$made     = 0;
+		$past_due = self::ids( Subscription::STATUS, Status::PAST_DUE );
+		$paused   = self::ids( Subscription::STATUS, Status::PAUSED );
+
+		// Due renewals and period-end cancels (past due and paused ones have their own turns below).
+		$dated = array_diff( self::ids( Subscription::NEXT, $cut, '<=' ), $past_due, $paused );
+		foreach ( self::turn( 'next', $dated ) as $id ) {
+			$sub = Subscription::get( $id );
+			if ( null === $sub || null === $sub->next_payment() || $sub->next_payment() > $now ) {
+				continue;
 			}
-		}
-		// Period-end cancels and timed pauses whose job was missed.
-		$cut = $now->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
-		foreach ( array( Subscription::NEXT => Status::PENDING_CANCEL, Subscription::PAUSE_UNTIL => Status::PAUSED ) as $key => $status ) {
-			$ids = wc_get_orders(
-				array(
-					'type'         => 'shop_order',
-					'limit'        => 50,
-					'return'       => 'ids',
-					'meta_key'     => $key, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- WooCommerce order query, hourly.
-					'meta_value'   => $cut, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- WooCommerce order query, hourly.
-					'meta_compare' => '<=',
-				)
-			);
-			foreach ( (array) $ids as $id ) {
-				$sub = Subscription::get( (int) $id );
-				if ( null !== $sub && $status === $sub->status() ) {
-					self::run( $sub->id(), $now );
+			if ( Status::is_billable( $sub->status() ) ) {
+				if ( null !== self::run( $id, $now ) ) {
+					++$made;
 				}
+			} elseif ( Status::PENDING_CANCEL === $sub->status() ) {
+				self::run( $id, $now );
 			}
 		}
+
+		// Timed pauses that have ended.
+		foreach ( self::turn( 'pause', array_intersect( self::ids( Subscription::PAUSE_UNTIL, $cut, '<=' ), $paused ) ) as $id ) {
+			self::run( $id, $now );
+		}
+
+		// Free trials whose first renewal was made but whose "trial ended" change was lost (the status lock was busy).
+		foreach ( self::turn( 'trial', self::ids( Subscription::STATUS, Status::TRIAL ) ) as $id ) {
+			$sub = Subscription::get( $id );
+			if ( null !== $sub && Status::TRIAL === $sub->status() && array() !== $sub->renewal_ids() ) {
+				self::run( $id, $now );
+			}
+		}
+
 		// Past due with nothing unpaid: a reactivation that was missed (lock busy, or paid mid-decline).
-		$stuck = wc_get_orders(
+		foreach ( self::turn( 'past_due', $past_due ) as $id ) {
+			PaymentEvents::reactivate( $id, __( 'nothing is unpaid any more', 'ashbi-subscriptions' ) );
+		}
+
+		// Lock rows that can no longer matter.
+		RenewalLock::prune( $now );
+		Mutex::prune();
+		return $made;
+	}
+
+	/**
+	 * IDs of subscription (parent) orders matching one meta condition, lowest first.
+	 *
+	 * @param string $key     Meta key.
+	 * @param string $value   Meta value.
+	 * @param string $compare Comparison.
+	 * @return int[]
+	 */
+	private static function ids( string $key, string $value, string $compare = '=' ): array {
+		$ids = wc_get_orders(
 			array(
-				'type'       => 'shop_order',
-				'limit'      => 50,
-				'return'     => 'ids',
-				'meta_key'   => Subscription::STATUS, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- WooCommerce order query, hourly.
-				'meta_value' => Status::PAST_DUE, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- WooCommerce order query, hourly.
+				'type'         => 'shop_order',
+				'limit'        => -1,
+				'return'       => 'ids',
+				'meta_key'     => $key, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- WooCommerce order query, hourly.
+				'meta_value'   => $value, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- WooCommerce order query, hourly.
+				'meta_compare' => $compare,
 			)
 		);
-		foreach ( (array) $stuck as $id ) {
-			PaymentEvents::reactivate( (int) $id, __( 'nothing is unpaid any more', 'ashbi-subscriptions' ) );
+		$ids = array_values( array_unique( array_map( 'intval', (array) $ids ) ) );
+		sort( $ids );
+		return $ids;
+	}
+
+	/**
+	 * This run's share of one kind: up to SWEEP_BATCH IDs after where the last run stopped, wrapping round.
+	 *
+	 * @param string $kind Kind of work.
+	 * @param int[]  $ids  Every candidate.
+	 * @return int[]
+	 */
+	private static function turn( string $kind, array $ids ): array {
+		$ids = array_values( array_unique( array_map( 'intval', $ids ) ) );
+		sort( $ids );
+		$cursors = get_option( self::SWEEP_CURSOR, array() );
+		$cursors = is_array( $cursors ) ? $cursors : array();
+		$after   = (int) ( $cursors[ $kind ] ?? 0 );
+		$later   = array_values( array_filter( $ids, static fn( int $id ): bool => $id > $after ) );
+		$earlier = array_values( array_filter( $ids, static fn( int $id ): bool => $id <= $after ) );
+		$batch   = array_slice( array_merge( $later, $earlier ), 0, self::SWEEP_BATCH );
+		$next    = count( $ids ) > self::SWEEP_BATCH && array() !== $batch ? (int) end( $batch ) : 0;
+		if ( $next !== $after ) {
+			$cursors[ $kind ] = $next;
+			update_option( self::SWEEP_CURSOR, $cursors, false );
 		}
-		return $made;
+		return $batch;
 	}
 
 	/**
@@ -131,6 +195,18 @@ final class Runner {
 			}
 			Schedule::sync( $sub_id ); // Clears its jobs.
 			return null;
+		}
+
+		// A free trial whose first renewal exists has ended, even if that change was blocked by a busy lock.
+		if ( Status::TRIAL === $sub->status() && array() !== $sub->renewal_ids() ) {
+			if ( ! $sub->move_to( Status::ACTIVE, __( 'free trial ended', 'ashbi-subscriptions' ) ) ) {
+				self::retry_soon( $sub_id );
+				return null;
+			}
+			$sub = Subscription::get_fresh( $sub_id );
+			if ( null === $sub ) {
+				return null;
+			}
 		}
 
 		$status = $sub->status();
@@ -236,10 +312,14 @@ final class Runner {
 			return null;
 		}
 
-		if ( Status::TRIAL === $sub->status() ) {
-			$sub->move_to( Status::ACTIVE, __( 'free trial ended', 'ashbi-subscriptions' ) );
-		}
+		// If the status lock is busy, the trial stays labelled as a trial for now: retry in a few minutes
+		// (run() finishes it, and the hourly sweep covers a lost retry). Queued after advance(), whose
+		// reschedule would otherwise remove it.
+		$trial_left = Status::TRIAL === $sub->status() && ! $sub->move_to( Status::ACTIVE, __( 'free trial ended', 'ashbi-subscriptions' ) );
 		self::advance( Subscription::get_fresh( $sub->id() ), $due, $now );
+		if ( $trial_left ) {
+			self::retry_soon( $sub->id() );
+		}
 
 		// Another request may have cancelled the subscription (and with it this renewal) meanwhile: never ask for payment then.
 		if ( ! self::may_charge( $renewal ) ) {
