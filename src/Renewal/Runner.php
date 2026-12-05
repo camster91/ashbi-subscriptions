@@ -11,6 +11,7 @@ namespace Ashbi\Subscriptions\Renewal;
 
 use Ashbi\Subscriptions\Admin\Settings;
 use Ashbi\Subscriptions\Domain\Status;
+use Ashbi\Subscriptions\Mutex;
 use Ashbi\Subscriptions\RenewalLock;
 use Ashbi\Subscriptions\Subscription;
 use DateTimeImmutable;
@@ -107,6 +108,9 @@ final class Runner {
 		foreach ( (array) $stuck as $id ) {
 			PaymentEvents::reactivate( (int) $id, __( 'nothing is unpaid any more', 'ashbi-subscriptions' ) );
 		}
+		// Lock rows that can no longer matter.
+		RenewalLock::prune( $now );
+		Mutex::prune();
 		return $made;
 	}
 

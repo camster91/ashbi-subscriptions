@@ -77,6 +77,38 @@ final class Mutex {
 	}
 
 	/**
+	 * Remove rows left behind by crashed requests (older than $older_than seconds). Every caller's TTL is far
+	 * shorter, so such a row could be reclaimed by its next caller anyway; this stops them piling up when
+	 * that key is never used again. Each delete matches the exact value read, so a row reclaimed meanwhile stays.
+	 *
+	 * @param int $older_than Seconds.
+	 * @param int $limit      Rows to look at.
+	 * @return int Rows removed.
+	 */
+	public static function prune( int $older_than = HOUR_IN_SECONDS, int $limit = 500 ): int {
+		global $wpdb;
+		$rows    = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- lock rows, hourly.
+			$wpdb->prepare(
+				"SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d",
+				$wpdb->esc_like( self::PREFIX ) . '%',
+				max( 1, $limit )
+			)
+		);
+		$removed = 0;
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$taken = (int) strtok( (string) $row->option_value, ':' );
+			if ( isset( self::$held[ (string) $row->option_name ] ) || time() - $taken <= max( 60, $older_than ) ) {
+				continue;
+			}
+			$removed += (int) $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- lock row.
+				$wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", (string) $row->option_name, (string) $row->option_value )
+			);
+			wp_cache_delete( (string) $row->option_name, 'options' );
+		}
+		return $removed;
+	}
+
+	/**
 	 * Release a lock this request holds. Does nothing for a lock held by someone else.
 	 *
 	 * @param string $key Key.
