@@ -26,6 +26,16 @@ defined( 'ABSPATH' ) || exit;
 final class Runner {
 
 	/**
+	 * Set on a renewal order (UTC time) just before its payment is asked for, so it is never asked twice.
+	 */
+	public const PAY_REQUESTED = '_ashbsb_payment_requested';
+
+	/**
+	 * Set on a subscription once the store has been told it has nothing left to renew.
+	 */
+	public const NO_LINES_NOTED = '_ashbsb_no_lines_noted';
+
+	/**
 	 * Action Scheduler callback for ashbsb_renew.
 	 *
 	 * @param int $sub_id Subscription ID.
@@ -244,8 +254,15 @@ final class Runner {
 			return null;
 		}
 
-		// An earlier renewal is still unpaid: stop here instead of stacking another one.
 		$unpaid = $sub->unpaid_renewal_id();
+		// The unpaid order is this billing date's own renewal: an earlier run stopped after saving it (a crash or
+		// timeout), or is still finishing it. Carry on from there rather than call it overdue.
+		$order = $unpaid > 0 ? wc_get_order( $unpaid ) : false;
+		if ( $order instanceof WC_Order && self::is_renewal_for( $sub, $order, $next ) ) {
+			self::resume( $sub, $order, $next, $now );
+			return null;
+		}
+		// An earlier renewal is still unpaid: stop here instead of stacking another one.
 		if ( $unpaid > 0 ) {
 			$sub->move_to(
 				Status::PAST_DUE,
@@ -308,29 +325,116 @@ final class Runner {
 			);
 		} catch ( \Throwable $e ) {
 			self::undo_partial( $sub, $due, $created );
-			self::log_failure( $sub, $e );
+			if ( RenewalFactory::NO_LINES === $e->getCode() ) {
+				self::note_no_lines( $sub );
+			} else {
+				self::log_failure( $sub, $e );
+			}
 			return null;
 		}
+		if ( $sub->order()->meta_exists( self::NO_LINES_NOTED ) ) {
+			$sub->order()->delete_meta_data( self::NO_LINES_NOTED );
+			$sub->order()->save();
+		}
 
+		// Move the date on before the trial ends: the status change reschedules the jobs, and with the old (past)
+		// date still saved it would queue one that runs at once and finds this new renewal unpaid.
+		self::advance( Subscription::get_fresh( $sub->id() ), $due, $now );
 		// If the status lock is busy, the trial stays labelled as a trial for now: retry in a few minutes
 		// (run() finishes it, and the hourly sweep covers a lost retry). Queued after advance(), whose
 		// reschedule would otherwise remove it.
 		$trial_left = Status::TRIAL === $sub->status() && ! $sub->move_to( Status::ACTIVE, __( 'free trial ended', 'ashbi-subscriptions' ) );
-		self::advance( Subscription::get_fresh( $sub->id() ), $due, $now );
 		if ( $trial_left ) {
 			self::retry_soon( $sub->id() );
 		}
 
-		// Another request may have cancelled the subscription (and with it this renewal) meanwhile: never ask for payment then.
-		if ( ! self::may_charge( $renewal ) ) {
-			return $renewal;
+		self::request_payment( $sub, $renewal );
+		return $renewal;
+	}
+
+	/**
+	 * Whether an order is the renewal for a subscription's billing date.
+	 *
+	 * @param Subscription      $sub   Subscription.
+	 * @param WC_Order          $order Renewal order.
+	 * @param DateTimeImmutable $due   Billing date.
+	 */
+	private static function is_renewal_for( Subscription $sub, WC_Order $order, DateTimeImmutable $due ): bool {
+		return (string) $order->get_meta( RenewalFactory::DUE ) === $due->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' )
+			|| RenewalLock::order_for( $sub->id(), $due ) === (int) $order->get_id();
+	}
+
+	/**
+	 * Finish a renewal that an earlier run saved but didn't finish: move the date on and, if nobody has been asked
+	 * to pay it yet, ask now (once; request_payment() makes sure of that).
+	 *
+	 * @param Subscription      $sub     Subscription.
+	 * @param WC_Order          $renewal This billing date's unpaid renewal.
+	 * @param DateTimeImmutable $due     Billing date.
+	 * @param DateTimeImmutable $now     Now.
+	 */
+	private static function resume( Subscription $sub, WC_Order $renewal, DateTimeImmutable $due, DateTimeImmutable $now ): void {
+		$fresh = Subscription::get_fresh( $sub->id() );
+		if ( null === $fresh ) {
+			return;
+		}
+		if ( null !== $fresh->next_payment() && $fresh->next_payment() == $due ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- compares instants.
+			self::advance( $fresh, $due, $now );
+		}
+		if ( self::payment_requested( $renewal ) ) {
+			return; // Already charged or invoiced: retries and the customer take it from here.
+		}
+		$fresh->order()->add_order_note(
+			sprintf(
+				/* translators: %d: renewal order number. */
+				__( 'Renewal order #%d was saved but its payment was never asked for (the run stopped early). Asking now.', 'ashbi-subscriptions' ),
+				$renewal->get_id()
+			)
+		);
+		self::request_payment( $fresh, $renewal );
+	}
+
+	/**
+	 * Whether payment for a renewal order has been asked for: charged (or tried), or invoiced.
+	 *
+	 * @param WC_Order $renewal Renewal order.
+	 */
+	public static function payment_requested( WC_Order $renewal ): bool {
+		foreach ( array( self::PAY_REQUESTED, Retries::FIRST_FAILURE, \Ashbi\Subscriptions\Stripe\StripeGateway::OUR_INTENT ) as $key ) {
+			if ( $renewal->meta_exists( $key ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Ask for a renewal's payment (charge the saved card, or email the invoice), exactly once per order.
+	 * Safe to call from two runs at once: a lock and a mark on the order let only the first one through.
+	 * Never asks when the order is no longer unpaid or the subscription is no longer billable.
+	 *
+	 * @param Subscription $sub     Subscription.
+	 * @param WC_Order     $renewal Renewal order.
+	 */
+	public static function request_payment( Subscription $sub, WC_Order $renewal ): void {
+		$key = 'pay-' . $renewal->get_id();
+		if ( ! Mutex::acquire( $key ) ) {
+			return; // Another request is asking for (or retrying) this payment right now.
 		}
 		try {
-			self::payer( $sub )->pay( $renewal, $sub );
+			$fresh = Subscription::fresh_order( $renewal->get_id() );
+			// Another request may have cancelled the subscription (and with it this renewal) meanwhile: never ask for payment then.
+			if ( null === $fresh || self::payment_requested( $fresh ) || ! self::may_charge( $fresh ) ) {
+				return;
+			}
+			$fresh->update_meta_data( self::PAY_REQUESTED, gmdate( 'Y-m-d H:i:s' ) );
+			$fresh->save();
+			self::payer( $sub )->pay( $fresh, $sub );
 		} catch ( \Throwable $e ) {
 			self::log_failure( $sub, $e );
+		} finally {
+			Mutex::release( $key );
 		}
-		return $renewal;
 	}
 
 	/**
@@ -415,6 +519,22 @@ final class Runner {
 	public static function payer( Subscription $sub ): Payer {
 		$payer = apply_filters( 'ashbsb_payer', new ManualPayer(), $sub );
 		return $payer instanceof Payer ? $payer : new ManualPayer();
+	}
+
+	/**
+	 * The first order has no subscription items left (the store edited them off). Nothing can be renewed until one
+	 * is back. Say so once, not on every hourly check; the subscription keeps its status so the store decides.
+	 *
+	 * @param Subscription $sub Subscription.
+	 */
+	private static function note_no_lines( Subscription $sub ): void {
+		$order = Subscription::fresh_order( $sub->id() );
+		if ( null === $order || $order->meta_exists( self::NO_LINES_NOTED ) ) {
+			return;
+		}
+		$order->update_meta_data( self::NO_LINES_NOTED, gmdate( 'Y-m-d H:i:s' ) );
+		$order->save();
+		$order->add_order_note( __( 'Renewals are on hold: this order has no subscription items left to renew (they were removed or changed). Nothing is billed until a subscription item is back on this order. To stop the subscription instead, cancel it in the Subscription box.', 'ashbi-subscriptions' ) );
 	}
 
 	/**

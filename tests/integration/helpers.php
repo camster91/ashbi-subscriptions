@@ -49,6 +49,10 @@ if ( ! function_exists( 'ashbsb_use_test_stripe' ) ) {
 				public function is_saved_cards_enabled() {
 					return self::$saved_cards;
 				}
+				// Like the Stripe plugin's card method: a payment method kept for later charges.
+				public function is_reusable() {
+					return true;
+				}
 				public function __construct() {
 					$this->id      = 'stripe_ashbsbtest';
 					$this->enabled = 'yes';
@@ -83,6 +87,36 @@ if ( ! function_exists( 'ashbsb_use_test_stripe' ) ) {
 			'woocommerce_payment_gateways',
 			static function ( $g ) {
 				$g[] = 'Ashbsb_Test_Stripe_Gateway';
+				return $g;
+			}
+		);
+		WC()->payment_gateways()->init();
+	}
+}
+
+if ( ! function_exists( 'ashbsb_use_test_bnpl' ) ) {
+	/**
+	 * Also register a one-off Stripe method ("stripe_ashbsbbnpl"), like Klarna or Afterpay: it has the renewal
+	 * method names but its payment method can't be charged again later (is_reusable() is false).
+	 */
+	function ashbsb_use_test_bnpl(): void {
+		ashbsb_use_test_stripe();
+		if ( ! class_exists( 'Ashbsb_Test_Stripe_Bnpl_Gateway' ) ) {
+			class Ashbsb_Test_Stripe_Bnpl_Gateway extends Ashbsb_Test_Stripe_Gateway { // phpcs:ignore
+				public function __construct() {
+					parent::__construct();
+					$this->id    = 'stripe_ashbsbbnpl';
+					$this->title = 'Test pay later';
+				}
+				public function is_reusable() {
+					return false;
+				}
+			}
+		}
+		add_filter(
+			'woocommerce_payment_gateways',
+			static function ( $g ) {
+				$g[] = 'Ashbsb_Test_Stripe_Bnpl_Gateway';
 				return $g;
 			}
 		);

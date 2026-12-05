@@ -69,23 +69,26 @@ final class Frequency {
 	}
 
 	/**
-	 * The next billing time after $from, in UTC, keeping the time of day.
+	 * The next billing time after $from, in UTC, keeping the store's time of day.
 	 *
-	 * Months and years land on $anchor_day, or the last day of a shorter month,
-	 * so a subscription started on the 31st bills on the 31st whenever it can.
+	 * The maths runs in the store's time zone, so "the 31st" and "a week later" mean what the store owner and
+	 * customer see. Months and years land on $anchor_day, or the last day of a shorter month, so a subscription
+	 * started on the 31st bills on the 31st whenever it can.
 	 *
 	 * @param DateTimeImmutable $from       Current billing time (any time zone).
-	 * @param int               $anchor_day Day of month the subscription started on (1-31).
+	 * @param int               $anchor_day Day of month (store time) the subscription bills on (1-31).
+	 * @param DateTimeZone|null $zone       Time zone to count in; defaults to the store's (UTC outside WordPress).
 	 * @throws InvalidArgumentException When $anchor_day is outside 1-31.
 	 */
-	public function next( DateTimeImmutable $from, int $anchor_day ): DateTimeImmutable {
+	public function next( DateTimeImmutable $from, int $anchor_day, ?DateTimeZone $zone = null ): DateTimeImmutable {
 		if ( $anchor_day < 1 || $anchor_day > 31 ) {
 			throw new InvalidArgumentException( 'Anchor day must be 1-31.' );
 		}
-		$from = $from->setTimezone( new DateTimeZone( 'UTC' ) );
+		$utc  = new DateTimeZone( 'UTC' );
+		$from = $from->setTimezone( $zone ?? self::store_zone() );
 
 		if ( 'week' === $this->unit ) {
-			return $from->modify( '+' . ( 7 * $this->count ) . ' days' );
+			return $from->modify( '+' . ( 7 * $this->count ) . ' days' )->setTimezone( $utc );
 		}
 
 		$months = 'year' === $this->unit ? 12 * $this->count : $this->count;
@@ -94,6 +97,13 @@ final class Frequency {
 		$month  = $index % 12 + 1;
 		$last   = (int) $from->setDate( $year, $month, 1 )->format( 't' );
 
-		return $from->setDate( $year, $month, min( $anchor_day, $last ) );
+		return $from->setDate( $year, $month, min( $anchor_day, $last ) )->setTimezone( $utc );
+	}
+
+	/**
+	 * The store's time zone, or UTC outside WordPress.
+	 */
+	public static function store_zone(): DateTimeZone {
+		return function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
 	}
 }

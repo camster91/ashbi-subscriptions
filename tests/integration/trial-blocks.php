@@ -30,6 +30,8 @@ $ashbsb_soft( in_array( 'ashbi-subscriptions/ashbi-subscriptions.php', $ashbsb_b
 
 // A virtual product with a free trial: the cart total is $0.
 wp_set_current_user( 1 );
+// User 1 had free trials in earlier scripts; one trial per customer is tested in review-d-one-trial.php.
+add_filter( 'ashbsb_allow_repeat_trial', '__return_true' );
 wc_load_cart();
 $ashbsb_cart = WC()->cart;
 $ashbsb_p    = new WC_Product_Simple();

@@ -20,12 +20,19 @@ defined( 'ABSPATH' ) || exit;
 final class ManualPayer implements Payer {
 
 	/**
+	 * Set on a renewal order whose payment was asked for by invoice (nothing was charged).
+	 */
+	public const INVOICED = '_ashbsb_invoiced';
+
+	/**
 	 * Send WooCommerce's own customer invoice email with the pay link.
 	 *
 	 * @param WC_Order     $renewal Renewal order.
 	 * @param Subscription $sub     Its subscription.
 	 */
 	public function pay( WC_Order $renewal, Subscription $sub ): void {
+		$renewal->update_meta_data( self::INVOICED, '1' );
+		$renewal->save();
 		$mailer = function_exists( 'WC' ) ? WC()->mailer() : null;
 		$emails = $mailer ? $mailer->get_emails() : array();
 		if ( isset( $emails['WC_Email_Customer_Invoice'] ) ) {

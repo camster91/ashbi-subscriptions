@@ -84,7 +84,7 @@ final class OrderCapture {
 			return;
 		}
 		$order->update_meta_data( self::TERMS, CartRules::terms_for_cart( $cart ) );
-		$order->update_meta_data( self::TRIAL, (string) (int) CartRules::trial_of( $cart ) );
+		$order->update_meta_data( self::TRIAL, (string) CartRules::trial_for( $cart ) ); // 0 for a customer who already had a trial.
 	}
 
 	/**

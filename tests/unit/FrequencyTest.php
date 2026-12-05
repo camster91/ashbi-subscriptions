@@ -40,6 +40,18 @@ final class FrequencyTest extends TestCase {
 		self::assertSame( 'UTC', $next->getTimezone()->getName() );
 	}
 
+	public function test_months_follow_the_store_time_zone(): void {
+		$tz = new DateTimeZone( 'America/Toronto' );
+		// 28 Feb 21:00 in Toronto is 1 March in UTC; billed on the 31st of each month, store time.
+		$from = new DateTimeImmutable( '2027-02-28 21:00:00', $tz );
+		$next = Frequency::from( 'month', 1 )->next( $from, 31, $tz );
+		self::assertSame( '2027-03-31 21:00', $next->setTimezone( $tz )->format( 'Y-m-d H:i' ) );
+		self::assertSame( 'UTC', $next->getTimezone()->getName() );
+		// Weeks keep the store's time of day across a daylight-saving change.
+		$week = Frequency::from( 'week', 1 )->next( new DateTimeImmutable( '2027-03-10 09:00:00', $tz ), 10, $tz );
+		self::assertSame( '2027-03-17 09:00', $week->setTimezone( $tz )->format( 'Y-m-d H:i' ) );
+	}
+
 	public function test_rejects_unsupported(): void {
 		foreach ( array( array( 'day', 1 ), array( 'week', 5 ), array( 'month', 0 ), array( 'year', 2 ), array( 'WEEK', 1 ), array( 'month', -1 ) ) as $b ) {
 			try {

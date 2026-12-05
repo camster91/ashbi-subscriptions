@@ -23,6 +23,11 @@ final class Endpoint {
 	public const FLUSH = 'ashbsb_flush_rewrite';
 
 	/**
+	 * Plugin version for which a missing rewrite rule was last repaired on this site.
+	 */
+	public const RULES_CHECKED = 'ashbsb_rules_checked';
+
+	/**
 	 * Wire the hooks.
 	 */
 	public static function register(): void {
@@ -139,12 +144,35 @@ final class Endpoint {
 	}
 
 	/**
-	 * Flush rewrite rules once after activation, so the page URL works.
+	 * Flush rewrite rules once after activation, so the page URL works. Also when the page's rule is missing:
+	 * on a network-activated multisite the activation hook only runs for the main site, so the other sites
+	 * would show "not found". That repair runs at most once per plugin version per site.
 	 */
 	public static function maybe_flush(): void {
 		if ( get_option( self::FLUSH ) ) {
 			delete_option( self::FLUSH );
 			flush_rewrite_rules( false );
+			return;
 		}
+		$rules = get_option( 'rewrite_rules' );
+		if ( ! is_array( $rules ) || array() === $rules || self::has_rule( $rules ) || ASHBSB_VERSION === get_option( self::RULES_CHECKED ) ) {
+			return; // Plain permalinks (no rules), or the rule is there, or it was already repaired for this version.
+		}
+		update_option( self::RULES_CHECKED, ASHBSB_VERSION, false );
+		flush_rewrite_rules( false );
+	}
+
+	/**
+	 * Whether the saved rewrite rules include the page.
+	 *
+	 * @param array $rules Rewrite rules (regex => query).
+	 */
+	private static function has_rule( array $rules ): bool {
+		foreach ( array_keys( $rules ) as $regex ) {
+			if ( false !== strpos( (string) $regex, self::SLUG ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

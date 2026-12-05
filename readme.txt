@@ -58,6 +58,22 @@ No tracking, no upsells and no remote requests from this plugin. Subscription de
 
 Cards through the official WooCommerce Stripe plugin, with its "saved cards" setting on. Every other payment method renews manually: the customer gets an invoice email with a pay link.
 
+One-off Stripe methods such as Klarna, Afterpay or iDEAL can't be charged again, so they aren't offered at checkout when the cart has a subscription.
+
+= Does each renewal charge the same price, and what about shipping? =
+
+Each renewal charges the price at sign-up: the product's price when the customer subscribed (including any sale price running then), minus the subscribe discount. It stays the same for that subscription, even if you change the product's price later. To get the new price, the customer cancels and can subscribe again.
+
+Shipping on each renewal repeats the shipping charge of the first order; it isn't worked out again for each renewal.
+
+= Can a customer get the free trial more than once? =
+
+No. A free trial is given once per customer: if an earlier subscription for the same account or billing email had a free trial, the new one is charged from the first day, and the cart says so. Developers can allow repeat trials with the `ashbsb_allow_repeat_trial` filter.
+
+= Do Apple Pay and Google Pay buttons work with subscriptions? =
+
+Stripe's express buttons (Apple Pay, Google Pay) are hidden on product pages that offer "Subscribe and save", because they buy the product once and skip the subscribe choice. They still show on other products, and in the cart and at checkout.
+
 = What happens when a card is declined? =
 
 The renewal is tried again after 1, 3 and 5 days. If it still fails, the subscription is put on hold and the customer gets a "payment failed" email with a pay link. When they pay, the subscription carries on from the next date. They aren't charged for the time it was on hold.
