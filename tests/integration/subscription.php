@@ -105,24 +105,6 @@ ashbsb_check( '2027-03-01 00:00:00' === Subscription::get( $ashbsb_set->id() )->
 $ashbsb_set->set_pause_until( null );
 ashbsb_check( null === Subscription::get( $ashbsb_set->id() )->pause_until(), 'pause until cleared' );
 
-// Due.
-$ashbsb_due_a = $ashbsb_new( 'active', '2027-01-31 10:00:00' );
-$ashbsb_due_b = $ashbsb_new( 'past_due', '2027-01-30 10:00:00' );
-$ashbsb_due_f = $ashbsb_new( 'trial', '2027-01-29 10:00:00' );
-$ashbsb_due_c = $ashbsb_new( 'active', '2027-01-31 10:00:00' );
-$ashbsb_due_c->move_to( 'paused' );
-$ashbsb_due_d = $ashbsb_new( 'active', '2027-01-29 10:00:00' );
-$ashbsb_due_d->move_to( 'cancelled' );
-$ashbsb_due_e = $ashbsb_new( 'active', '2027-03-01 10:00:00' );
-$ashbsb_due   = array_map( fn( Subscription $s ) => $s->id(), Subscription::due( $ashbsb_d( '2027-02-01 00:00:00' ), 500 ) );
-ashbsb_check( in_array( $ashbsb_due_a->id(), $ashbsb_due, true ), 'due includes active' );
-ashbsb_check( ! in_array( $ashbsb_due_b->id(), $ashbsb_due, true ), 'due excludes past_due (no more charges until paid)' );
-ashbsb_check( ! in_array( $ashbsb_due_c->id(), $ashbsb_due, true ), 'due excludes paused' );
-ashbsb_check( ! in_array( $ashbsb_due_d->id(), $ashbsb_due, true ), 'due excludes cancelled' );
-ashbsb_check( ! in_array( $ashbsb_due_e->id(), $ashbsb_due, true ), 'due excludes future' );
-ashbsb_check( in_array( $ashbsb_due_f->id(), $ashbsb_due, true ) && array_search( $ashbsb_due_f->id(), $ashbsb_due, true ) < array_search( $ashbsb_due_a->id(), $ashbsb_due, true ), 'due oldest first' );
-ashbsb_check( 1 === count( Subscription::due( $ashbsb_d( '2027-02-01 00:00:00' ), 1 ) ), 'due respects limit' );
-
 // Renewals.
 $ashbsb_parent  = $ashbsb_new( 'active', '2027-01-01 00:00:00' );
 $ashbsb_renewal = wc_create_order();

@@ -140,41 +140,6 @@ final class Subscription {
 		return new self( $order );
 	}
 
-	/**
-	 * Billable subscriptions whose next payment is at or before $now, oldest first.
-	 *
-	 * @param DateTimeImmutable $now   Cut-off time.
-	 * @param int               $limit Most to return.
-	 * @return self[]
-	 */
-	public static function due( DateTimeImmutable $now, int $limit = 50 ): array {
-		// meta_key/meta_value work in both order stores; meta_query is dropped by the old posts store.
-		$ids = wc_get_orders(
-			array(
-				'type'         => 'shop_order',
-				'limit'        => -1,
-				'return'       => 'ids',
-				'meta_key'     => self::NEXT, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- WooCommerce order query.
-				'meta_value'   => $now->setTimezone( new DateTimeZone( 'UTC' ) )->format( self::DATE_FORMAT ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- WooCommerce order query.
-				'meta_compare' => '<=',
-			)
-		);
-
-		$due = array();
-		foreach ( (array) $ids as $id ) {
-			$sub = self::get( (int) $id );
-			// Re-check after loading: the query is a shortlist, the order is the truth.
-			if ( $sub && Status::is_billable( $sub->status() ) && $sub->next_payment() && $sub->next_payment() <= $now ) {
-				$due[] = $sub;
-			}
-		}
-		usort(
-			$due,
-			static fn( self $a, self $b ): int => array( $a->next_payment(), $a->id() ) <=> array( $b->next_payment(), $b->id() )
-		);
-		return array_slice( $due, 0, max( 0, $limit ) );
-	}
-
 	/** Parent order. */
 	public function order(): WC_Order {
 		return $this->order;
