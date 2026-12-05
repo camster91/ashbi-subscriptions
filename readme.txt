@@ -42,7 +42,7 @@ To stay simple, version 1 doesn't do: PayPal automatic renewals, variable produc
 
 = Privacy =
 
-No tracking, no upsells and no remote requests from this plugin. Subscription details live on the store's own orders, so WooCommerce's personal data exporter and eraser cover them. Card payments are handled by the WooCommerce Stripe plugin.
+No tracking, no upsells and no remote requests from this plugin. Subscription details live on the store's own orders, so WooCommerce's personal data exporter and eraser cover them. Card payments are handled by the WooCommerce Stripe plugin. Deleting the plugin keeps its data unless you turn on "Delete all plugin data when the plugin is deleted"; orders and customers are never deleted.
 
 == Installation ==
 
@@ -84,7 +84,9 @@ Yes. Copy the templates from the plugin's `templates` folder into `yourtheme/woo
 
 = What happens to subscriptions if I delete the plugin? =
 
-The plugin's settings and scheduled jobs are removed. Orders stay, because they're your store's order history.
+Nothing is lost by default: the plugin's settings, scheduled renewals and the subscription settings on your products stay, so if you install it again everything carries on. Renewals don't run while the plugin is gone.
+
+To remove the plugin's data as well, first turn on "Delete all plugin data when the plugin is deleted" under WooCommerce → Settings → Subscriptions, then delete the plugin. That removes its settings, scheduled renewals and reminders, and the subscription settings on products. Orders (including subscription and renewal orders and the subscription details on them) and customers are never deleted, because they're your store's order history. On multisite, each site's own setting decides for that site.
 
 == Screenshots ==
 

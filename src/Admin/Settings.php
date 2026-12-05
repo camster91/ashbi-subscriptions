@@ -18,6 +18,7 @@ final class Settings {
 
 	public const REMINDER_DAYS = 'ashbsb_reminder_days';
 	public const RETRY_DAYS    = 'ashbsb_retry_days';
+	public const DELETE_DATA   = 'ashbsb_delete_data_on_uninstall';
 
 	/**
 	 * Wire the WooCommerce → Settings → Subscriptions tab.
@@ -120,6 +121,24 @@ final class Settings {
 				'type' => 'sectionend',
 				'id'   => 'ashbsb_looks',
 			),
+			array(
+				'title' => __( 'Plugin data', 'ashbi-subscriptions' ),
+				'type'  => 'title',
+				'desc'  => __( 'Deleting the plugin keeps its settings, scheduled renewals and product subscription settings, so reinstalling carries on where it left off. Orders and customers are never deleted.', 'ashbi-subscriptions' ),
+				'id'    => 'ashbsb_data',
+			),
+			array(
+				'title'   => __( 'Delete data', 'ashbi-subscriptions' ),
+				'desc'    => __( 'Delete all plugin data when the plugin is deleted', 'ashbi-subscriptions' ),
+				'desc_tip' => __( 'Removes this plugin\'s settings, scheduled renewals and reminders, and the subscription settings on products. Orders (including subscription and renewal orders) and customers are kept.', 'ashbi-subscriptions' ),
+				'id'      => self::DELETE_DATA,
+				'type'    => 'checkbox',
+				'default' => 'no',
+			),
+			array(
+				'type' => 'sectionend',
+				'id'   => 'ashbsb_data',
+			),
 		);
 	}
 
@@ -144,6 +163,13 @@ final class Settings {
 	 */
 	public static function clamp_days( $value ): string {
 		return (string) ( is_numeric( $value ) ? max( 0, min( 14, (int) $value ) ) : 3 );
+	}
+
+	/**
+	 * Whether deleting the plugin should also delete its data. Off unless the admin turned it on.
+	 */
+	public static function delete_data_on_uninstall(): bool {
+		return 'yes' === get_option( self::DELETE_DATA, 'no' );
 	}
 
 	/**

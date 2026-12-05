@@ -62,6 +62,6 @@ wp eval 'Ashbi\Subscriptions\Subscription::get_fresh(ID)->set_pause_until(new Da
 | 19 | Deactivate the Stripe plugin, make one due and renew now | Manual renewal. No errors. |
 | 20 | Settings → Storefront look: pick Bold and an orange accent | The subscribe box and the Subscriptions page use the orange accent. |
 | 21 | Turn HPOS off (WooCommerce → Settings → Advanced → Features; with existing orders, turn on compatibility mode and let it sync first), then repeat 1, 3 and 15 | Same results. |
-| 22 | Delete the plugin | Its settings and jobs are gone. Orders stay. |
+| 22 | Delete the plugin (with "Delete all plugin data when the plugin is deleted" off, then on) | Off: settings, jobs and product settings stay. On: they're gone. Orders and customers stay either way. |
 
 Write down anything that doesn't match, with the order number.
