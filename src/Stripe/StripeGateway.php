@@ -44,6 +44,23 @@ final class StripeGateway implements Charger {
 		// One-off methods (Klarna, Afterpay, iDEAL…) can't be charged again, so a subscription bought with one
 		// could never renew automatically.
 		add_filter( 'woocommerce_available_payment_gateways', array( self::class, 'hide_one_off_methods' ) );
+		// Express buttons (Apple Pay, Google Pay) on a product page buy the product at once, skipping the subscribe choice.
+		add_filter( 'wc_stripe_hide_payment_request_on_product_page', array( self::class, 'hide_express_buttons' ), 10, 2 );
+	}
+
+	/**
+	 * Hide the Stripe plugin's express buttons on product pages that offer "Subscribe and save". They stay on
+	 * other products, and in the cart and checkout, where the subscription choice is already in the cart.
+	 *
+	 * @param bool  $hide Whether the Stripe plugin will hide them.
+	 * @param mixed $post The product page's post.
+	 */
+	public static function hide_express_buttons( $hide, $post = null ): bool {
+		if ( $hide ) {
+			return true;
+		}
+		$id = $post instanceof \WP_Post ? (int) $post->ID : (int) get_the_ID();
+		return $id > 0 && null !== \Ashbi\Subscriptions\Product\Plan::for_product( wc_get_product( $id ) );
 	}
 
 	/**

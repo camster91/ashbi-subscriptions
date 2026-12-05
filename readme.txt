@@ -58,6 +58,10 @@ No tracking, no upsells and no remote requests from this plugin. Subscription de
 
 Cards through the official WooCommerce Stripe plugin, with its "saved cards" setting on. Every other payment method renews manually: the customer gets an invoice email with a pay link.
 
+= Do Apple Pay and Google Pay buttons work with subscriptions? =
+
+Stripe's express buttons (Apple Pay, Google Pay) are hidden on product pages that offer "Subscribe and save", because they buy the product once and skip the subscribe choice. They still show on other products, and in the cart and at checkout.
+
 = What happens when a card is declined? =
 
 The renewal is tried again after 1, 3 and 5 days. If it still fails, the subscription is put on hold and the customer gets a "payment failed" email with a pay link. When they pay, the subscription carries on from the next date. They aren't charged for the time it was on hold.
