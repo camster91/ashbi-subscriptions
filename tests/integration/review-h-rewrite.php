@@ -30,6 +30,7 @@ try {
 
 	// A site where the activation flag was never set and the rules were built without the endpoint.
 	delete_option( Endpoint::FLUSH );
+	delete_option( 'ashbsb_rules_checked' );
 	$ashbsb_rules = array_filter( (array) get_option( 'rewrite_rules' ), static fn( $regex ) => false === strpos( (string) $regex, Endpoint::SLUG ), ARRAY_FILTER_USE_KEY );
 	update_option( 'rewrite_rules', $ashbsb_rules );
 	ashbsb_check( ! $ashbsb_has_rule(), 'setup: rule missing' );
