@@ -116,12 +116,13 @@ final class Starter {
 		$trial     = max( 0, (int) $order->get_meta( OrderCapture::TRIAL ) );
 		$terms     = (string) $order->get_meta( OrderCapture::TERMS );
 
+		$store = Frequency::store_zone(); // The billing day is a day in the store's calendar, not UTC's.
 		if ( $trial > 0 ) {
 			// The first charge is at the trial end, so the schedule follows that day.
-			$trial_end = $now->modify( '+' . $trial . ' days' );
-			return Subscription::start( $order, $frequency, (int) $trial_end->format( 'j' ), Status::TRIAL, $trial_end, $terms, $trial_end );
+			$trial_end = $now->setTimezone( $store )->modify( '+' . $trial . ' days' )->setTimezone( new DateTimeZone( 'UTC' ) );
+			return Subscription::start( $order, $frequency, (int) $trial_end->setTimezone( $store )->format( 'j' ), Status::TRIAL, $trial_end, $terms, $trial_end );
 		}
-		$anchor = (int) $now->format( 'j' );
+		$anchor = (int) $now->setTimezone( $store )->format( 'j' );
 		return Subscription::start( $order, $frequency, $anchor, Status::ACTIVE, $frequency->next( $now, $anchor ), $terms );
 	}
 

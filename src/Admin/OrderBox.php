@@ -251,7 +251,7 @@ final class OrderBox {
 		}
 		$fresh->set_next_payment( $utc );
 		if ( 'week' !== $fresh->frequency()->unit ) {
-			$fresh->set_anchor_day( (int) $utc->format( 'j' ) ); // Later renewals follow the new day of the month.
+			$fresh->set_anchor_day( (int) $local->format( 'j' ) ); // Later renewals follow the new day of the month, in store time.
 		}
 		$fresh->order()->add_order_note(
 			sprintf(
