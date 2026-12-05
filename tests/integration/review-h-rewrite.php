@@ -25,6 +25,7 @@ $ashbsb_has_rule      = static function (): bool {
 
 try {
 	$wp_rewrite->set_permalink_structure( '/%postname%/' );
+	WC()->query->add_endpoints(); // set_permalink_structure() clears the endpoints registered on init.
 	flush_rewrite_rules( false );
 	ashbsb_check( $ashbsb_has_rule(), 'setup: with pretty permalinks the rule exists after a flush' );
 
@@ -51,6 +52,7 @@ try {
 	ashbsb_check( 0 === $GLOBALS['ashbsb_flushes'], 'no flush when the rule is there' );
 } finally {
 	$wp_rewrite->set_permalink_structure( $ashbsb_old_structure );
+	WC()->query->add_endpoints();
 	flush_rewrite_rules( false );
 }
 
