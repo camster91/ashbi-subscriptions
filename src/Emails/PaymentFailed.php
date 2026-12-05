@@ -28,7 +28,7 @@ final class PaymentFailed extends EmailBase {
 	 *
 	 * @var bool
 	 */
-	private bool $manual = false;
+	private bool $invoice_only = false;
 
 	/**
 	 * Set up the email.
@@ -43,9 +43,9 @@ final class PaymentFailed extends EmailBase {
 	 * @param Subscription $sub Subscription.
 	 */
 	public function trigger( $sub ): void {
-		$this->manual = $sub instanceof Subscription && self::is_invoice( $sub );
+		$this->invoice_only = $sub instanceof Subscription && self::is_invoice( $sub );
 		parent::trigger( $sub );
-		$this->manual = false;
+		$this->invoice_only = false;
 	}
 
 	/**
@@ -63,7 +63,7 @@ final class PaymentFailed extends EmailBase {
 	 * Default subject.
 	 */
 	public function get_default_subject() {
-		return $this->manual
+		return $this->invoice_only
 			? __( 'Your {site_title} subscription payment is still due', 'ashbi-subscriptions' )
 			: __( 'Payment needed for your {site_title} subscription', 'ashbi-subscriptions' );
 	}
@@ -72,7 +72,7 @@ final class PaymentFailed extends EmailBase {
 	 * Default heading.
 	 */
 	public function get_default_heading() {
-		return $this->manual
+		return $this->invoice_only
 			? __( 'Your subscription payment is still due', 'ashbi-subscriptions' )
 			: __( 'We couldn’t take your subscription payment', 'ashbi-subscriptions' );
 	}
@@ -83,6 +83,6 @@ final class PaymentFailed extends EmailBase {
 	 * @param bool $plain Plain text.
 	 */
 	protected function template_args( bool $plain ): array {
-		return array_merge( parent::template_args( $plain ), array( 'manual' => $this->manual ) );
+		return array_merge( parent::template_args( $plain ), array( 'manual' => $this->invoice_only ) );
 	}
 }
