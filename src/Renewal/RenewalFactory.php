@@ -29,6 +29,11 @@ final class RenewalFactory {
 	public const DUE = '_ashbsb_renewal_due';
 
 	/**
+	 * Exception code: the first order has no subscription items left to renew (they were edited off it).
+	 */
+	public const NO_LINES = 1001;
+
+	/**
 	 * Create the renewal order (status pending).
 	 *
 	 * @param Subscription      $sub        Subscription.
@@ -46,7 +51,7 @@ final class RenewalFactory {
 			}
 		}
 		if ( null === $parent || array() === $lines ) {
-			throw new RuntimeException( 'The subscription has no subscription lines to renew.' );
+			throw new RuntimeException( 'The subscription has no subscription lines to renew.', self::NO_LINES );
 		}
 
 		$order = wc_create_order(

@@ -31,6 +31,11 @@ final class Runner {
 	public const PAY_REQUESTED = '_ashbsb_payment_requested';
 
 	/**
+	 * Set on a subscription once the store has been told it has nothing left to renew.
+	 */
+	public const NO_LINES_NOTED = '_ashbsb_no_lines_noted';
+
+	/**
 	 * Action Scheduler callback for ashbsb_renew.
 	 *
 	 * @param int $sub_id Subscription ID.
@@ -320,8 +325,16 @@ final class Runner {
 			);
 		} catch ( \Throwable $e ) {
 			self::undo_partial( $sub, $due, $created );
-			self::log_failure( $sub, $e );
+			if ( RenewalFactory::NO_LINES === $e->getCode() ) {
+				self::note_no_lines( $sub );
+			} else {
+				self::log_failure( $sub, $e );
+			}
 			return null;
+		}
+		if ( $sub->order()->meta_exists( self::NO_LINES_NOTED ) ) {
+			$sub->order()->delete_meta_data( self::NO_LINES_NOTED );
+			$sub->order()->save();
 		}
 
 		// Move the date on before the trial ends: the status change reschedules the jobs, and with the old (past)
@@ -506,6 +519,22 @@ final class Runner {
 	public static function payer( Subscription $sub ): Payer {
 		$payer = apply_filters( 'ashbsb_payer', new ManualPayer(), $sub );
 		return $payer instanceof Payer ? $payer : new ManualPayer();
+	}
+
+	/**
+	 * The first order has no subscription items left (the store edited them off). Nothing can be renewed until one
+	 * is back. Say so once, not on every hourly check; the subscription keeps its status so the store decides.
+	 *
+	 * @param Subscription $sub Subscription.
+	 */
+	private static function note_no_lines( Subscription $sub ): void {
+		$order = Subscription::fresh_order( $sub->id() );
+		if ( null === $order || $order->meta_exists( self::NO_LINES_NOTED ) ) {
+			return;
+		}
+		$order->update_meta_data( self::NO_LINES_NOTED, gmdate( 'Y-m-d H:i:s' ) );
+		$order->save();
+		$order->add_order_note( __( 'Renewals are on hold: this order has no subscription items left to renew (they were removed or changed). Nothing is billed until a subscription item is back on this order. To stop the subscription instead, cancel it in the Subscription box.', 'ashbi-subscriptions' ) );
 	}
 
 	/**
