@@ -123,6 +123,16 @@ final class Runner {
 		if ( null === $sub ) {
 			return null;
 		}
+		if ( $sub->first_order_ended() ) {
+			// The first order is in the trash (or cancelled/refunded) and its hook didn't end the subscription.
+			if ( ! Status::is_ended( $sub->status() ) && ! $sub->move_to( Status::CANCELLED, __( 'the first order was trashed, cancelled or refunded', 'ashbi-subscriptions' ) ) ) {
+				self::retry_soon( $sub_id );
+				return null;
+			}
+			Schedule::sync( $sub_id ); // Clears its jobs.
+			return null;
+		}
+
 		$status = $sub->status();
 		$next   = $sub->next_payment();
 
@@ -203,7 +213,7 @@ final class Runner {
 
 		// Re-check under the lock: the subscription may have changed since it was read.
 		$sub = Subscription::get_fresh( $sub->id() );
-		if ( null === $sub || ! Status::is_billable( $sub->status() ) || null === $sub->next_payment() || $sub->next_payment() != $due ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseNotEqual -- compares instants.
+		if ( null === $sub || ! Status::is_billable( $sub->status() ) || $sub->first_order_ended() || null === $sub->next_payment() || $sub->next_payment() != $due ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseNotEqual -- compares instants.
 			if ( null !== $sub ) {
 				RenewalLock::release( $sub->id(), $due );
 			}
@@ -231,12 +241,31 @@ final class Runner {
 		}
 		self::advance( Subscription::get_fresh( $sub->id() ), $due, $now );
 
+		// Another request may have cancelled the subscription (and with it this renewal) meanwhile: never ask for payment then.
+		if ( ! self::may_charge( $renewal ) ) {
+			return $renewal;
+		}
 		try {
 			self::payer( $sub )->pay( $renewal, $sub );
 		} catch ( \Throwable $e ) {
 			self::log_failure( $sub, $e );
 		}
 		return $renewal;
+	}
+
+	/**
+	 * Whether a renewal order may be charged (or its payment requested) now: it is still unpaid (pending or failed)
+	 * and its subscription is still billable, with its first order not trashed, cancelled or refunded.
+	 *
+	 * @param WC_Order $renewal Renewal order.
+	 */
+	public static function may_charge( WC_Order $renewal ): bool {
+		$fresh = wc_get_order( $renewal->get_id() );
+		if ( ! $fresh instanceof WC_Order || $fresh->is_paid() || ! $fresh->has_status( array( 'pending', 'failed' ) ) ) {
+			return false;
+		}
+		$sub = Subscription::get_fresh( (int) $fresh->get_meta( Subscription::PARENT ) );
+		return null !== $sub && Status::is_billable( $sub->status() ) && ! $sub->first_order_ended();
 	}
 
 	/**

@@ -23,6 +23,7 @@ interface Charger {
 	public const ACTION_NEEDED = 'action_needed';
 	public const PENDING       = 'pending';
 	public const BUSY          = 'busy'; // The customer is paying this order themselves right now: no charge was tried.
+	public const SKIPPED       = 'skipped'; // The renewal is no longer unpaid, or its subscription ended: no charge was tried.
 
 	/**
 	 * Try to charge the renewal order now.

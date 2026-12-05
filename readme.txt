@@ -66,6 +66,10 @@ The renewal is tried again after 1, 3 and 5 days. If it still fails, the subscri
 
 Yes, from My Account → Subscriptions, in two clicks. The subscription stays active until the end of the period they already paid for, and they get a confirmation email. They can change their mind before then.
 
+= What if I cancel, refund or trash a subscription's first order? =
+
+The subscription is cancelled straight away and is never billed again; any unpaid renewal order is cancelled too. Restoring the order from the trash does not restart it: a cancelled subscription stays cancelled. The customer can subscribe again from the product page.
+
 = Does a guest need an account? =
 
 Yes. When the cart has a subscription, an account is created at checkout so the customer can manage it later.

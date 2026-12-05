@@ -180,6 +180,14 @@ final class Subscription {
 		return $this->order;
 	}
 
+	/**
+	 * Whether the first (parent) order was trashed, cancelled or refunded. Such a subscription is never billed:
+	 * the hooks in Checkout\Starter cancel it, and the renewal runner and scheduler check this as a safety net.
+	 */
+	public function first_order_ended(): bool {
+		return $this->order->has_status( array( 'trash', 'cancelled', 'refunded' ) );
+	}
+
 	/** Parent order ID, which is also the subscription ID. */
 	public function id(): int {
 		return (int) $this->order->get_id();

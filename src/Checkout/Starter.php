@@ -35,6 +35,8 @@ final class Starter {
 		add_action( 'woocommerce_order_status_completed', array( self::class, 'on_paid' ) );
 		add_action( 'woocommerce_order_status_cancelled', array( self::class, 'on_first_order_ended' ) );
 		add_action( 'woocommerce_order_status_refunded', array( self::class, 'on_first_order_ended' ) );
+		add_action( 'woocommerce_trash_order', array( self::class, 'on_first_order_trashed' ) ); // HPOS (and WooCommerce's own trash with posts storage).
+		add_action( 'wp_trash_post', array( self::class, 'on_first_order_trashed' ) ); // Posts storage: the classic orders screen trashes the post directly.
 		add_action( 'woocommerce_order_details_after_order_table', array( self::class, 'show_terms' ) );
 	}
 
@@ -132,6 +134,27 @@ final class Starter {
 		$sub = Subscription::get_fresh( (int) $order_id );
 		if ( null !== $sub && ! Status::is_ended( $sub->status() ) ) {
 			$sub->move_to( Status::CANCELLED, __( 'the first order was cancelled or refunded', 'ashbi-subscriptions' ) );
+		}
+	}
+
+	/**
+	 * The first order was moved to the trash: cancel its subscription (which also removes its scheduled jobs and
+	 * cancels any unpaid renewal). Restoring the order from the trash does not restart it: cancelled is final.
+	 *
+	 * @param int $order_id Order (or post) ID.
+	 */
+	public static function on_first_order_trashed( $order_id ): void {
+		$order_id = (int) $order_id;
+		if ( 'wp_trash_post' === current_filter() && ! in_array( get_post_type( $order_id ), array( 'shop_order', 'shop_order_placehold' ), true ) ) {
+			return;
+		}
+		$sub = Subscription::get_fresh( $order_id );
+		if ( null === $sub || Status::is_ended( $sub->status() ) ) {
+			return;
+		}
+		if ( ! $sub->move_to( Status::CANCELLED, __( 'the first order was moved to the trash', 'ashbi-subscriptions' ) ) ) {
+			// Busy right now: the renewal job sees the trashed order and cancels then; make sure it runs soon.
+			\Ashbi\Subscriptions\Renewal\Schedule::sync( $order_id );
 		}
 	}
 
