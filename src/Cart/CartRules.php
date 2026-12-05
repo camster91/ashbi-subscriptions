@@ -11,6 +11,7 @@ namespace Ashbi\Subscriptions\Cart;
 
 use Ashbi\Subscriptions\Domain\Frequency;
 use Ashbi\Subscriptions\Product\Plan;
+use Ashbi\Subscriptions\Subscription;
 use Ashbi\Subscriptions\Terms;
 use Exception;
 use WC_Cart;
@@ -36,6 +37,138 @@ final class CartRules {
 		add_filter( 'woocommerce_add_cart_item', array( self::class, 'price_item' ), 20 );
 		add_filter( 'woocommerce_get_cart_item_from_session', array( self::class, 'price_item' ), 20 );
 		add_action( 'woocommerce_review_order_before_submit', array( self::class, 'print_checkout_terms' ) );
+		add_action( 'woocommerce_after_checkout_validation', array( self::class, 'check_trial_at_checkout' ), 10, 2 );
+		add_action( 'woocommerce_store_api_checkout_update_order_from_request', array( self::class, 'check_trial_in_store_api' ) );
+	}
+
+	/**
+	 * Whether a customer may have a free trial: only if no earlier subscription for their account or billing
+	 * email had one. The ashbsb_allow_repeat_trial filter (default false) allows repeat trials.
+	 *
+	 * @param int    $user_id Customer user ID, or 0.
+	 * @param string $email   Billing email, or ''.
+	 */
+	public static function trial_allowed( int $user_id, string $email ): bool {
+		/**
+		 * Filters whether a customer who already had a free trial gets another one.
+		 *
+		 * @param bool   $allow   Default false: one free trial per customer.
+		 * @param int    $user_id Customer user ID, or 0.
+		 * @param string $email   Billing email, or ''.
+		 */
+		if ( (bool) apply_filters( 'ashbsb_allow_repeat_trial', false, $user_id, $email ) ) {
+			return true;
+		}
+		return ! self::had_trial( $user_id, $email );
+	}
+
+	/**
+	 * Whether an earlier subscription (any status) for this account or billing email had a free trial.
+	 *
+	 * @param int    $user_id Customer user ID, or 0.
+	 * @param string $email   Billing email, or ''.
+	 */
+	public static function had_trial( int $user_id, string $email ): bool {
+		$query = array(
+			'type'         => 'shop_order',
+			'limit'        => 1,
+			'return'       => 'ids',
+			'meta_key'     => Subscription::TRIAL_END, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one customer's orders, only for carts with a trial.
+			'meta_compare' => 'EXISTS',
+		);
+		if ( $user_id > 0 && array() !== (array) wc_get_orders( $query + array( 'customer_id' => $user_id ) ) ) {
+			return true;
+		}
+		$email = sanitize_email( $email );
+		return '' !== $email && array() !== (array) wc_get_orders( $query + array( 'billing_email' => $email ) );
+	}
+
+	/**
+	 * Whether the shopper using this cart may have a free trial (their account, and the billing email they gave).
+	 */
+	public static function shopper_trial_allowed(): bool {
+		$user  = get_current_user_id();
+		$email = function_exists( 'WC' ) && WC()->customer ? (string) WC()->customer->get_billing_email() : '';
+		if ( '' === $email && $user > 0 ) {
+			$account = get_userdata( $user );
+			$email   = $account ? (string) $account->user_email : '';
+		}
+		return self::trial_allowed( $user, $email );
+	}
+
+	/**
+	 * The free trial days this shopper actually gets: the cart's trial, or 0 when they've had one before.
+	 *
+	 * @param WC_Cart $cart Cart.
+	 */
+	public static function trial_for( WC_Cart $cart ): int {
+		$days = (int) self::trial_of( $cart );
+		return $days > 0 && self::shopper_trial_allowed() ? $days : 0;
+	}
+
+	/**
+	 * The words shown when a shopper has had a free trial before.
+	 */
+	private static function trial_used_message(): string {
+		return __( 'You’ve already had a free trial, so this subscription starts with a payment today.', 'ashbi-subscriptions' );
+	}
+
+	/**
+	 * Classic checkout: the billing email typed at checkout counts too. If it already had a free trial while the cart
+	 * was priced with one, stop once, reprice the cart and explain, so nobody pays an amount they didn't see.
+	 *
+	 * @param array     $data   Posted checkout data.
+	 * @param \WP_Error $errors Checkout errors.
+	 */
+	public static function check_trial_at_checkout( $data, $errors ): void {
+		$cart = function_exists( 'WC' ) ? WC()->cart : null;
+		if ( ! $cart instanceof WC_Cart || ! $errors instanceof \WP_Error || (int) self::trial_of( $cart ) <= 0 ) {
+			return;
+		}
+		$email = is_array( $data ) ? (string) ( $data['billing_email'] ?? '' ) : '';
+		if ( self::trial_allowed( get_current_user_id(), $email ) || ! self::priced_as_trial( $cart ) ) {
+			return;
+		}
+		if ( WC()->customer ) {
+			WC()->customer->set_billing_email( $email );
+		}
+		$cart->calculate_totals();
+		$errors->add( 'ashbsb_trial_used', self::trial_used_message() . ' ' . __( 'Check the new total and place your order again.', 'ashbi-subscriptions' ) );
+	}
+
+	/**
+	 * Block checkout: the same check on the order about to be placed.
+	 *
+	 * @param mixed $order Order being placed.
+	 * @throws \Automattic\WooCommerce\StoreApi\Exceptions\RouteException When the free trial was already used.
+	 */
+	public static function check_trial_in_store_api( $order ): void {
+		if ( ! $order instanceof \WC_Order || (int) $order->get_meta( \Ashbi\Subscriptions\Checkout\OrderCapture::TRIAL ) <= 0 ) {
+			return;
+		}
+		$user = $order->get_customer_id() > 0 ? $order->get_customer_id() : get_current_user_id();
+		if ( self::trial_allowed( $user, (string) $order->get_billing_email() ) || ! class_exists( \Automattic\WooCommerce\StoreApi\Exceptions\RouteException::class ) ) {
+			return;
+		}
+		$cart = function_exists( 'WC' ) ? WC()->cart : null;
+		if ( $cart instanceof WC_Cart ) {
+			$cart->calculate_totals();
+		}
+		throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException( 'ashbsb_trial_used', esc_html( self::trial_used_message() . ' ' . __( 'Check the new total and place your order again.', 'ashbi-subscriptions' ) ), 400 );
+	}
+
+	/**
+	 * Whether a subscription line in the cart is currently priced at 0 for a free trial.
+	 *
+	 * @param WC_Cart $cart Cart.
+	 */
+	private static function priced_as_trial( WC_Cart $cart ): bool {
+		foreach ( $cart->get_cart() as $item ) {
+			if ( isset( $item['ashbsb']['frequency'], $item['data'] ) && $item['data'] instanceof WC_Product && 0.0 === (float) $item['data']->get_price() ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -154,7 +287,8 @@ final class CartRules {
 		$fresh = wc_get_product( (int) $item['product_id'] );
 		$plan  = Plan::for_product( $fresh );
 		if ( null !== $plan ) { // Without a plan the line keeps its base price and check_cart() blocks checkout.
-			$item['data']->set_price( $plan->trial_days() > 0 ? 0.0 : $plan->price( (float) $fresh->get_price(), wc_get_price_decimals() ) );
+			$free = $plan->trial_days() > 0 && self::shopper_trial_allowed(); // One free trial per customer.
+			$item['data']->set_price( $free ? 0.0 : $plan->price( (float) $fresh->get_price(), wc_get_price_decimals() ) );
 		}
 		return $item;
 	}
@@ -190,6 +324,9 @@ final class CartRules {
 					'error'
 				);
 			}
+		}
+		if ( array() !== $trials && max( $trials ) > 0 && ! self::shopper_trial_allowed() && ! wc_has_notice( self::trial_used_message(), 'notice' ) ) {
+			wc_add_notice( esc_html( self::trial_used_message() ), 'notice' );
 		}
 		if ( count( array_unique( $trials ) ) > 1 ) {
 			wc_add_notice( esc_html__( 'Your cart has subscriptions with different free trials. Keep one, check out, then start the other one.', 'ashbi-subscriptions' ), 'error' );
@@ -240,7 +377,7 @@ final class CartRules {
 			'value' => Terms::sentence(
 				self::plain_price( self::renewal_amount( $cart_item ) ),
 				Frequency::from_key( (string) $cart_item['ashbsb']['frequency'] ),
-				$plan->trial_days(),
+				$plan->trial_days() > 0 && self::shopper_trial_allowed() ? $plan->trial_days() : 0,
 				wc_shipping_enabled() && wc_get_product( (int) $cart_item['product_id'] )->needs_shipping()
 			),
 		);
@@ -278,7 +415,7 @@ final class CartRules {
 			$total += self::renewal_amount( $item );
 			$ships  = $ships || ( wc_shipping_enabled() && $item['data'] instanceof WC_Product && $item['data']->needs_shipping() );
 		}
-		$trial = (int) self::trial_of( $cart ); // check_cart() makes sure every subscription line has the same trial.
+		$trial = self::trial_for( $cart ); // check_cart() makes sure every subscription line has the same trial.
 		return Terms::sentence( self::plain_price( $total ), Frequency::from_key( $key ), $trial, $ships );
 	}
 
