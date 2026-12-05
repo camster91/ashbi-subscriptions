@@ -20,7 +20,7 @@ final class Plugin {
 	 * Hook everything up.
 	 */
 	public static function boot(): void {
-		// HPOS compatibility is declared from the main file.
+		// HPOS and block checkout compatibility are declared from the main file.
 		Product\AdminFields::register();
 		Product\BuyBox::register();
 		Cart\CartRules::register();
@@ -42,11 +42,12 @@ final class Plugin {
 	}
 
 	/**
-	 * Tell WooCommerce we support its order tables (HPOS).
+	 * Tell WooCommerce we support its order tables (HPOS) and the cart and checkout blocks.
 	 */
 	public static function declare_compatibility(): void {
 		if ( class_exists( \Automattic\WooCommerce\Utilities\FeaturesUtil::class ) ) {
 			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', ASHBSB_FILE, true );
+			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', ASHBSB_FILE, true );
 		}
 	}
 }

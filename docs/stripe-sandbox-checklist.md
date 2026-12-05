@@ -10,6 +10,7 @@ Run this on a test store before each release. Use Stripe **test mode** only. Nev
 4. Products:
    - **A:** subscriptions on, monthly and every 2 weeks, 10% off.
    - **B:** same, plus a 7-day free trial.
+   - **C:** a **virtual** (or downloadable) product, subscriptions on, monthly, with a 7-day free trial. Nothing to ship, so its checkout total is $0.
 5. WP-CLI on the test store makes the time jumps below one command each. (No WP-CLI? Use the admin way under each step.)
 
 Test cards (any future date, any CVC):
@@ -50,7 +51,7 @@ wp eval 'Ashbi\Subscriptions\Subscription::get_fresh(ID)->set_pause_until(new Da
 | 8 | Pay with that link using `4242…` | Renewal paid. Subscription Active again. Next date in the future. No extra charge for the missed time. |
 | 9 | Buy product A with `…3184` (approve at checkout). Make it due and renew now | "Please approve" email with a link. Approving pays the order. |
 | 10 | On subscription 1: **Card for future orders** → **Add a new card**, add a second `4242…` card, pick it, **Use this card**. Make it due and renew now | Charged to the new card (check the payment method ID in Stripe). |
-| 11 | Buy product B (trial) with `4242…` | $0 order. Card saved. Status "Free trial". Next date = trial end. |
+| 11 | Buy product B (trial) with `4242…`. Then buy product C (virtual trial, $0 total) with `4242…`, once with the classic checkout and once with the block checkout | Each: the card form is shown even though the total is $0. $0 order. Card saved (a SetupIntent in Stripe, card listed in My Account → Payment methods). Status "Free trial". Next date = trial end. |
 | 12 | Make the trial due and renew now | A paid renewal at the subscription price. Status Active. |
 | 13 | Skip next order | Next date moves one period. No order or charge on the skipped date. |
 | 14 | Pause for 2 orders, then end the pause now | Paused email. No charges while paused. Back to Active; billed on its next date. |
