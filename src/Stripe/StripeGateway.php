@@ -41,6 +41,29 @@ final class StripeGateway implements Charger {
 		// order-pay) so it saves the card with a SetupIntent.
 		add_filter( 'woocommerce_cart_needs_payment', array( self::class, 'cart_needs_payment' ), 10, 2 );
 		add_filter( 'woocommerce_order_needs_payment', array( self::class, 'order_needs_payment' ), 10, 3 );
+		// One-off methods (Klarna, Afterpay, iDEAL…) can't be charged again, so a subscription bought with one
+		// could never renew automatically.
+		add_filter( 'woocommerce_available_payment_gateways', array( self::class, 'hide_one_off_methods' ) );
+	}
+
+	/**
+	 * Hide Stripe payment methods that can't be charged again later when the cart has a subscription.
+	 * Cards, SEPA Direct Debit and other reusable methods stay; other payment plugins are untouched.
+	 *
+	 * @param array $gateways Available gateways by ID.
+	 * @return array
+	 */
+	public static function hide_one_off_methods( $gateways ) {
+		$cart = function_exists( 'WC' ) ? WC()->cart : null;
+		if ( ! is_array( $gateways ) || ! $cart instanceof WC_Cart || ! CartRules::has_subscription( $cart ) ) {
+			return $gateways;
+		}
+		foreach ( $gateways as $id => $gateway ) {
+			if ( self::is_stripe( (string) $id ) && is_object( $gateway ) && method_exists( $gateway, 'is_reusable' ) && ! $gateway->is_reusable() ) {
+				unset( $gateways[ $id ] );
+			}
+		}
+		return $gateways;
 	}
 
 	/**
@@ -103,7 +126,7 @@ final class StripeGateway implements Charger {
 	 */
 	private static function enabled( string $method ): bool {
 		$gateway = self::is_stripe( $method ) ? self::gateway( $method ) : null;
-		return null !== $gateway && isset( $gateway->enabled ) && 'yes' === $gateway->enabled && self::available( $method );
+		return null !== $gateway && isset( $gateway->enabled ) && 'yes' === $gateway->enabled && self::available( $method ) && self::reusable( $method );
 	}
 
 	/**
@@ -142,6 +165,65 @@ final class StripeGateway implements Charger {
 	}
 
 	/**
+	 * Whether a Stripe payment method can be charged again later, so renewals can be automatic: cards and other
+	 * reusable methods (as the Stripe plugin reports them), or an order whose payment was saved as a reusable
+	 * payment method (for example iDEAL saved as SEPA Direct Debit). One-off methods such as Klarna, Afterpay
+	 * or a plain iDEAL payment are not.
+	 *
+	 * @param string        $method Payment method ID.
+	 * @param WC_Order|null $order  The order paid with it, if any.
+	 */
+	public static function reusable( string $method, ?WC_Order $order = null ): bool {
+		$gateway = self::is_stripe( $method ) ? self::gateway( $method ) : null;
+		if ( null === $gateway ) {
+			return false;
+		}
+		return self::method_reusable( $gateway, $method, $order ) || ( null !== $order && self::has_saved_method( $order ) );
+	}
+
+	/**
+	 * What the Stripe plugin says about the payment method itself.
+	 *
+	 * @param object        $gateway Gateway.
+	 * @param string        $method  Payment method ID.
+	 * @param WC_Order|null $order   Order, if any.
+	 */
+	private static function method_reusable( object $gateway, string $method, ?WC_Order $order ): bool {
+		// The main "stripe" gateway can take several methods: ask the one the order was actually paid with.
+		$type    = null !== $order ? (string) $order->get_meta( '_stripe_upe_payment_type' ) : '';
+		$methods = isset( $gateway->payment_methods ) && is_array( $gateway->payment_methods ) ? $gateway->payment_methods : array();
+		if ( '' !== $type && isset( $methods[ $type ] ) && is_object( $methods[ $type ] ) && method_exists( $methods[ $type ], 'is_reusable' ) ) {
+			return (bool) $methods[ $type ]->is_reusable();
+		}
+		if ( method_exists( $gateway, 'is_reusable' ) ) {
+			return (bool) $gateway->is_reusable();
+		}
+		// The main gateway (cards) and the older SEPA gateway keep a reusable payment method; anything else unknown is treated as one-off.
+		return in_array( $method, array( 'stripe', 'stripe_sepa' ), true );
+	}
+
+	/**
+	 * Whether the order's Stripe payment method is one the customer saved (only reusable methods are saved).
+	 *
+	 * @param WC_Order $order Order.
+	 */
+	private static function has_saved_method( WC_Order $order ): bool {
+		if ( ! class_exists( 'WC_Stripe_Order_Helper' ) || ! class_exists( 'WC_Payment_Tokens' ) || $order->get_customer_id() <= 0 ) {
+			return false;
+		}
+		$source = (string) \WC_Stripe_Order_Helper::get_instance()->get_stripe_source_id( $order );
+		if ( '' === $source ) {
+			return false;
+		}
+		foreach ( \WC_Payment_Tokens::get_customer_tokens( $order->get_customer_id() ) as $token ) {
+			if ( $token->get_token() === $source && self::is_stripe( (string) $token->get_gateway_id() ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The registered gateway object, or null.
 	 *
 	 * @param string $method Payment method ID.
@@ -170,13 +252,15 @@ final class StripeGateway implements Charger {
 	}
 
 	/**
-	 * Choose automatic payment for Stripe subscriptions.
+	 * Choose automatic payment for Stripe subscriptions whose payment method can be charged again.
+	 * Others (Klarna, Afterpay, iDEAL…) renew manually: the customer gets the invoice with a pay link.
 	 *
 	 * @param Payer        $payer Current payer.
 	 * @param Subscription $sub   Subscription.
 	 */
 	public static function payer( $payer, $sub ) {
-		if ( $sub instanceof Subscription && self::available( (string) $sub->order()->get_payment_method() ) ) {
+		$method = $sub instanceof Subscription ? (string) $sub->order()->get_payment_method() : '';
+		if ( $sub instanceof Subscription && self::available( $method ) && self::reusable( $method, $sub->order() ) ) {
 			$charger = apply_filters( 'ashbsb_charger', new self(), $sub );
 			return new AutoPayer( $charger instanceof Charger ? $charger : new self() );
 		}
