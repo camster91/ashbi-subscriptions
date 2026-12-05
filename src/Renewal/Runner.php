@@ -312,11 +312,13 @@ final class Runner {
 			return null;
 		}
 
+		// Move the date on before the trial ends: the status change reschedules the jobs, and with the old (past)
+		// date still saved it would queue one that runs at once and finds this new renewal unpaid.
+		self::advance( Subscription::get_fresh( $sub->id() ), $due, $now );
 		// If the status lock is busy, the trial stays labelled as a trial for now: retry in a few minutes
 		// (run() finishes it, and the hourly sweep covers a lost retry). Queued after advance(), whose
 		// reschedule would otherwise remove it.
 		$trial_left = Status::TRIAL === $sub->status() && ! $sub->move_to( Status::ACTIVE, __( 'free trial ended', 'ashbi-subscriptions' ) );
-		self::advance( Subscription::get_fresh( $sub->id() ), $due, $now );
 		if ( $trial_left ) {
 			self::retry_soon( $sub->id() );
 		}
