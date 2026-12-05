@@ -17,3 +17,7 @@ phpunit.xml.dist
 /build
 /dist
 /ROADMAP.md
+# UI-kit files the plugin doesn't load (only assets/ashbi-ui/front.css is used).
+/assets/ashbi-ui/studio.js
+/assets/ashbi-ui/admin.css
+/assets/ashbi-ui/VERSION

@@ -13,3 +13,6 @@
 /phpunit.xml.dist export-ignore
 /scripts export-ignore
 /ROADMAP.md export-ignore
+/assets/ashbi-ui/studio.js export-ignore
+/assets/ashbi-ui/admin.css export-ignore
+/assets/ashbi-ui/VERSION export-ignore

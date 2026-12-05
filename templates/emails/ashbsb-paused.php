@@ -1,6 +1,6 @@
 <?php
 /**
- * Subscription paused (HTML). Override by copying to yourtheme/woocommerce/emails/paused.php.
+ * Subscription paused (HTML). Override by copying to yourtheme/woocommerce/emails/ashbsb-paused.php.
  *
  * @package AshbiSubscriptions
  * @var \Ashbi\Subscriptions\Subscription $subscription

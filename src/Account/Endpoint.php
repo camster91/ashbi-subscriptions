@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Endpoint {
 
-	public const SLUG  = 'subscriptions';
+	public const SLUG  = 'ashbsb-subscriptions'; // Prefixed: other subscription plugins use 'subscriptions'. The menu label stays "Subscriptions".
 	public const FLUSH = 'ashbsb_flush_rewrite';
 
 	/**

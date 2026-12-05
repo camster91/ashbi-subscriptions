@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * A customer email about one subscription, sent to its first order's billing address.
- * Templates live in templates/emails/ and can be overridden by a theme (woocommerce/emails/...).
+ * Templates live in templates/emails/ashbsb-*.php and can be overridden by a theme (woocommerce/emails/ashbsb-*.php).
  */
 abstract class EmailBase extends WC_Email {
 
@@ -35,7 +35,7 @@ abstract class EmailBase extends WC_Email {
 	 * @param string $id          Email id.
 	 * @param string $title       Title in WooCommerce → Settings → Emails.
 	 * @param string $description Description there.
-	 * @param string $template    Template file name without extension.
+	 * @param string $template    Template name without the ashbsb- prefix and extension, e.g. 'renewal-reminder'.
 	 */
 	protected function setup( string $id, string $title, string $description, string $template ): void {
 		$this->id             = $id;
@@ -43,8 +43,8 @@ abstract class EmailBase extends WC_Email {
 		$this->title          = $title;
 		$this->description    = $description;
 		$this->template_base  = ASHBSB_DIR . 'templates/';
-		$this->template_html  = 'emails/' . $template . '.php';
-		$this->template_plain = 'emails/plain/' . $template . '.php';
+		$this->template_html  = 'emails/ashbsb-' . $template . '.php';
+		$this->template_plain = 'emails/plain/ashbsb-' . $template . '.php';
 		$this->placeholders   = array(
 			'{site_title}' => $this->get_blogname(),
 		);

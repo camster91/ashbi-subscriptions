@@ -98,3 +98,8 @@ The plugin's settings and scheduled jobs are removed. Orders stay, because they'
 
 = 1.0.0 =
 * First public release: subscribe and save on products, renewals as normal WooCommerce orders, automatic Stripe card renewals, retries and payment-failed handling, customer self-service in My Account, emails, admin tools and look settings.
+
+== Upgrade Notice ==
+
+= 1.0.0 =
+First release.

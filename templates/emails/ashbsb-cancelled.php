@@ -1,6 +1,6 @@
 <?php
 /**
- * Subscription cancelled (HTML). Override by copying to yourtheme/woocommerce/emails/cancelled.php.
+ * Subscription cancelled (HTML). Override by copying to yourtheme/woocommerce/emails/ashbsb-cancelled.php.
  *
  * @package AshbiSubscriptions
  * @var \Ashbi\Subscriptions\Subscription $subscription
