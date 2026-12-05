@@ -51,7 +51,7 @@ final class RenewalFactory {
 			}
 		}
 		if ( null === $parent || array() === $lines ) {
-			throw new RuntimeException( 'The subscription has no subscription lines to renew.', self::NO_LINES );
+			throw new RuntimeException( 'The subscription has no subscription lines to renew.', self::NO_LINES ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- a fixed message and an error code; logged or acted on, never printed.
 		}
 
 		$order = wc_create_order(
