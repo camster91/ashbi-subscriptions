@@ -263,8 +263,8 @@ final class Subscription {
 			}
 			$fresh->save();
 
-			/* translators: 1: old status, 2: new status. */
-			$text = sprintf( __( 'Subscription %1$s → %2$s', 'ashbi-subscriptions' ), $from, $to );
+			/* translators: 1: old status, 2: new status (as shown to store owners, e.g. "Payment failed"). */
+			$text = sprintf( __( 'Subscription %1$s → %2$s', 'ashbi-subscriptions' ), Admin\OrdersList::label( $from ), Admin\OrdersList::label( $to ) );
 			$fresh->add_order_note( '' !== $note ? $text . ' — ' . $note : $text );
 			do_action( self::CHANGED, $this->id() );
 			do_action( 'ashbsb_status_changed', $this->id(), $from, $to );
