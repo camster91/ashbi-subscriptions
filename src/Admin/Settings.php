@@ -146,6 +146,7 @@ final class Settings {
 	 * Print the fields.
 	 */
 	public static function output(): void {
+		echo Readiness::render(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render() escapes every value.
 		\WC_Admin_Settings::output_fields( self::fields() );
 	}
 

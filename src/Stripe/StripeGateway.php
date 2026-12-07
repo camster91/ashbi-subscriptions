@@ -46,6 +46,8 @@ final class StripeGateway implements Charger {
 		add_filter( 'woocommerce_available_payment_gateways', array( self::class, 'hide_one_off_methods' ) );
 		// Express buttons (Apple Pay, Google Pay) on a product page buy the product at once, skipping the subscribe choice.
 		add_filter( 'wc_stripe_hide_payment_request_on_product_page', array( self::class, 'hide_express_buttons' ), 10, 2 );
+		// Say on the renewal why a Stripe subscription was invoiced instead of charged.
+		add_filter( 'ashbsb_invoice_reason', array( self::class, 'invoice_reason' ), 10, 2 );
 	}
 
 	/**
@@ -95,7 +97,7 @@ final class StripeGateway implements Charger {
 			return true;
 		}
 		$cart = $cart instanceof WC_Cart ? $cart : ( function_exists( 'WC' ) ? WC()->cart : null );
-		return $cart instanceof WC_Cart && CartRules::has_subscription( $cart ) && self::any_available();
+		return $cart instanceof WC_Cart && CartRules::has_subscription( $cart ) && self::can_renew();
 	}
 
 	/**
@@ -120,13 +122,13 @@ final class StripeGateway implements Charger {
 			return false;
 		}
 		$method = (string) $order->get_payment_method();
-		return '' === $method ? self::any_available() : self::enabled( $method );
+		return '' === $method ? self::can_renew() : self::enabled( $method );
 	}
 
 	/**
-	 * Whether any enabled Stripe gateway can charge renewals automatically.
+	 * Whether any enabled Stripe gateway can charge renewals automatically, so new customers can subscribe by card.
 	 */
-	private static function any_available(): bool {
+	public static function can_renew(): bool {
 		$gateways = function_exists( 'WC' ) && WC()->payment_gateways() ? WC()->payment_gateways()->payment_gateways() : array();
 		foreach ( array_keys( (array) $gateways ) as $id ) {
 			if ( self::enabled( (string) $id ) ) {
@@ -144,6 +146,106 @@ final class StripeGateway implements Charger {
 	private static function enabled( string $method ): bool {
 		$gateway = self::is_stripe( $method ) ? self::gateway( $method ) : null;
 		return null !== $gateway && isset( $gateway->enabled ) && 'yes' === $gateway->enabled && self::available( $method ) && self::reusable( $method );
+	}
+
+	/**
+	 * Whether the Stripe plugin is active, new enough, and has the helper renewals rely on.
+	 */
+	public static function plugin_ok(): bool {
+		return defined( 'WC_STRIPE_VERSION' ) && self::supports_version( (string) WC_STRIPE_VERSION ) && class_exists( 'WC_Stripe_Order_Helper' );
+	}
+
+	/**
+	 * Why a subscription's renewals are sent as invoices, or '' when they are charged automatically.
+	 * Makes the same checks as available() and reusable(), so it is '' exactly when payer() charges automatically.
+	 *
+	 * @param Subscription $sub Subscription.
+	 * @return string '', not_stripe, stripe_plugin, gateway_missing, saved_cards or one_off.
+	 */
+	public static function renewal_reason( Subscription $sub ): string {
+		$order  = $sub->order();
+		$method = (string) $order->get_payment_method();
+		if ( ! self::is_stripe( $method ) ) {
+			return 'not_stripe';
+		}
+		if ( ! self::plugin_ok() ) {
+			return 'stripe_plugin';
+		}
+		$gateway = self::gateway( $method );
+		if ( null === $gateway || ! method_exists( $gateway, 'process_subscription_payment' ) || ! method_exists( $gateway, 'prepare_order_source' ) ) {
+			return 'gateway_missing';
+		}
+		// One-off methods (Klarna, Afterpay…) are invoiced whatever the store's settings, so say that first.
+		if ( ! self::reusable( $method, $order ) ) {
+			return 'one_off';
+		}
+		return method_exists( $gateway, 'is_saved_cards_enabled' ) && ! $gateway->is_saved_cards_enabled() ? 'saved_cards' : '';
+	}
+
+	/**
+	 * Whether saved cards are off on a Stripe gateway that is turned on, or that live subscriptions use.
+	 *
+	 * @param string[] $methods Payment method IDs used by live subscriptions.
+	 */
+	public static function saved_cards_problem( array $methods ): bool {
+		$gateways = function_exists( 'WC' ) && WC()->payment_gateways() ? WC()->payment_gateways()->payment_gateways() : array();
+		foreach ( (array) $gateways as $id => $gateway ) {
+			$id = (string) $id;
+			if ( ! self::is_stripe( $id ) || ! is_object( $gateway ) || ! method_exists( $gateway, 'is_saved_cards_enabled' ) ) {
+				continue;
+			}
+			$on = isset( $gateway->enabled ) && 'yes' === $gateway->enabled;
+			if ( ( $on || in_array( $id, $methods, true ) ) && ! $gateway->is_saved_cards_enabled() ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Stripe payment methods used by live subscriptions that can no longer renew automatically because their gateway
+	 * is gone (or lost its renewal methods). Checked only once the Stripe plugin itself is fine.
+	 *
+	 * @param string[] $methods Payment method IDs used by live subscriptions.
+	 * @return string[]
+	 */
+	public static function missing_methods( array $methods ): array {
+		$missing = array();
+		foreach ( $methods as $method ) {
+			$method  = (string) $method;
+			$gateway = self::is_stripe( $method ) ? self::gateway( $method ) : null;
+			if ( self::is_stripe( $method ) && ( null === $gateway || ! method_exists( $gateway, 'process_subscription_payment' ) || ! method_exists( $gateway, 'prepare_order_source' ) ) ) {
+				$missing[] = $method;
+			}
+		}
+		sort( $missing );
+		return array_values( array_unique( $missing ) );
+	}
+
+	/**
+	 * Whether the main Stripe gateway is in test mode; null when it isn't there. Reads the setting only, never keys.
+	 */
+	public static function test_mode(): ?bool {
+		$gateway = self::gateway( 'stripe' );
+		if ( null === $gateway || ! method_exists( $gateway, 'get_option' ) ) {
+			return null;
+		}
+		return 'yes' === $gateway->get_option( 'testmode' );
+	}
+
+	/**
+	 * Filter callback: the reason a Stripe subscription's renewal was invoiced, for its order note.
+	 *
+	 * @param string $why Reason so far.
+	 * @param mixed  $sub Subscription.
+	 */
+	public static function invoice_reason( $why, $sub ): string {
+		if ( '' !== (string) $why || ! $sub instanceof Subscription ) {
+			return (string) $why;
+		}
+		$code = self::renewal_reason( $sub );
+		// Only a subscription that should have been charged gets the note: Klarna or Afterpay is always invoiced.
+		return in_array( $code, array( '', 'not_stripe', 'one_off' ), true ) ? '' : \Ashbi\Subscriptions\Admin\Readiness::reason_text( $code, $sub->order() );
 	}
 
 	/**

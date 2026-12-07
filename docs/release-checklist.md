@@ -25,7 +25,7 @@ Release: `x.y.z` · Commit: `<sha>` · Release pull request: `#…` · CI run: `
 
 On a staging store with Stripe **test** keys, using the release ZIP (not the repository):
 
-- [ ] Rows 1–12 and 23–27 of [stripe-sandbox-checklist.md](stripe-sandbox-checklist.md) pass (23–27: one-off methods hidden for subscriptions, one free trial per customer, express buttons hidden on subscribable products, store time zone billing day).
+- [ ] Rows 1–12 and 23–28 of [stripe-sandbox-checklist.md](stripe-sandbox-checklist.md) pass (23–28: one-off methods hidden for subscriptions, one free trial per customer, express buttons hidden on subscribable products, store time zone billing day, Ready to renew checklist).
 - [ ] Fresh install and activation; WooCommerce missing shows a clear notice.
 - [ ] Update from the previous release: existing subscriptions, schedules and settings unchanged.
 - [ ] Block checkout and classic checkout; a block theme and a classic theme.

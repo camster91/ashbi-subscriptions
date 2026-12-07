@@ -39,5 +39,11 @@ final class ManualPayer implements Payer {
 			$emails['WC_Email_Customer_Invoice']->trigger( $renewal->get_id(), $renewal );
 		}
 		$renewal->add_order_note( __( 'Renewal: payment requested from the customer by email.', 'ashbi-subscriptions' ) );
+		// A subscription that would normally be charged says why it wasn't (the Stripe adapter answers this).
+		$why = (string) apply_filters( 'ashbsb_invoice_reason', '', $sub );
+		if ( '' !== $why ) {
+			/* translators: %s: the reason, such as "Saved cards are off in the Stripe settings, so no card is kept." */
+			$renewal->add_order_note( sprintf( __( 'Sent as an invoice instead of charging the card: %s', 'ashbi-subscriptions' ), $why ) );
+		}
 	}
 }
