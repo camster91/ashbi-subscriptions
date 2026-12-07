@@ -170,3 +170,17 @@ A fresh reviewer found that turning a Stripe gateway off doesn't stop renewals, 
 - Exact markup and CSS for the checklist. Use the shared UI kit's admin styles where they fit, and WordPress dashicons for the marks.
 - How to find overdue actions (`as_get_scheduled_actions` with `date` and `date_compare`).
 - Making `any_available()` public under a clear name.
+
+## Changes after the fresh review (2026-12-07)
+
+These replace the matching parts above.
+
+- **New checklist line, `payment_methods`.** It sits after `saved_cards`. It shows a problem when a live subscription uses a Stripe method whose gateway is gone, and it names that method. Every banner reason now has a checklist line to fix.
+- **The hourly check waits for Action Scheduler's own past-due time** (`action_scheduler_pastdue_actions_seconds`, a day by default) before calling a job late. Quiet stores only run background tasks when someone visits, so a job a few hours late overnight is normal. A "won't renew on time" count is trusted for one minute only.
+- **The count is kept in the option `ashbsb_affected`, not a transient.** The option holds the count, the reason, the payment methods live subscriptions use, and when it was made.
+  - A subscription change marks the count stale. The banner keeps showing the last count, and one background `ashbsb_recount` job counts again.
+  - Saving WooCommerce settings or the Stripe plugin's settings (the `woocommerce_stripe_settings` option), switching a plugin on or off, or updating a plugin clears the count. The next page then counts again.
+  - Counts older than 10 minutes are counted again.
+  - The checklist always uses an up-to-date count.
+- **Klarna and Afterpay renewals don't get the "instead of charging the card" note.**
+- **The "Install Stripe" link** falls back to the Plugins screen for users who can't install plugins.
