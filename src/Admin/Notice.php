@@ -56,21 +56,21 @@ final class Notice {
 		if ( ! function_exists( 'wc_get_orders' ) ) {
 			return array();
 		}
-		$ids = wc_get_orders(
-			array(
-				'type'       => 'shop_order',
-				'limit'      => -1,
-				'return'     => 'ids',
-				'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- WooCommerce order query, cached for 10 minutes.
-					array(
-						'key'     => Subscription::STATUS,
-						'value'   => self::LIVE,
-						'compare' => 'IN',
-					),
-				),
-			)
-		);
-		$ids = array_values( array_unique( array_map( 'intval', (array) $ids ) ) );
+		// One simple query per status, like the hourly sweep: it works the same with HPOS on and off.
+		$ids = array();
+		foreach ( self::LIVE as $status ) {
+			$found = wc_get_orders(
+				array(
+					'type'       => 'shop_order',
+					'limit'      => -1,
+					'return'     => 'ids',
+					'meta_key'   => Subscription::STATUS, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- WooCommerce order query, cached for 10 minutes.
+					'meta_value' => $status, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- WooCommerce order query, cached for 10 minutes.
+				)
+			);
+			$ids = array_merge( $ids, array_map( 'intval', (array) $found ) );
+		}
+		$ids = array_values( array_unique( $ids ) );
 		sort( $ids );
 		return $ids;
 	}

@@ -19,6 +19,8 @@ use Ashbi\Subscriptions\Subscription;
 
 require __DIR__ . '/helpers.php';
 
+$GLOBALS['ashbsb_made'] = array();
+
 ashbsb_use_test_bnpl(); // Registers the reusable stand-in card gateway and the one-off stand-in.
 Ashbsb_Test_Stripe_Gateway::$saved_cards = true;
 
@@ -42,6 +44,7 @@ $ashbsb_sub_for = static function ( string $method, string $status = 'active', s
 	WC_Stripe_Order_Helper::get_instance()->update_stripe_source_id( $o, 'pm_ready' );
 	$o->calculate_totals();
 	$o->save();
+	$GLOBALS['ashbsb_made'][] = $o->get_id();
 	return Subscription::start( $o, Frequency::from( 'month', 1 ), 1, $status, new DateTimeImmutable( '+10 days', new DateTimeZone( 'UTC' ) ), 'T' );
 };
 
@@ -99,19 +102,17 @@ $ashbsb_prod->update_meta_data( '_ashbsb_frequencies', '1_month' );
 $ashbsb_prod->save();
 ashbsb_check( 'ok' === $ashbsb_state( 'products' ), 'a subscription product exists' );
 
-// The hourly check. The CLI never runs scheduled actions, so clear what earlier scripts left overdue.
-foreach ( (array) as_get_scheduled_actions( array( 'group' => Schedule::GROUP, 'status' => ActionScheduler_Store::STATUS_PENDING, 'date' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ), 'date_compare' => '<=', 'per_page' => -1 ), 'ids' ) as $ashbsb_old ) {
-	ActionScheduler::store()->cancel_action( (int) $ashbsb_old );
-}
+// The hourly check. Other scripts may leave jobs overdue (the CLI never runs them), so compare with where it started.
 Schedule::ensure_sweep();
-ashbsb_check( 'ok' === $ashbsb_state( 'hourly_check' ), 'hourly check scheduled' );
+$ashbsb_baseline = $ashbsb_state( 'hourly_check' );
 as_unschedule_all_actions( Schedule::SWEEP, array(), Schedule::GROUP );
 ashbsb_check( 'problem' === $ashbsb_state( 'hourly_check' ), 'hourly check missing: problem' );
 Schedule::ensure_sweep();
-$ashbsb_late = as_schedule_single_action( time() - 2 * HOUR_IN_SECONDS, 'ashbsb_ready_test_late', array(), Schedule::GROUP );
+ashbsb_check( $ashbsb_baseline === $ashbsb_state( 'hourly_check' ), 'scheduled again: back as it was' );
+as_schedule_single_action( time() - 2 * HOUR_IN_SECONDS, 'ashbsb_ready_test_late', array(), Schedule::GROUP );
 ashbsb_check( 'problem' === $ashbsb_state( 'hourly_check' ), 'an action two hours overdue: problem' );
 as_unschedule_all_actions( 'ashbsb_ready_test_late', array(), Schedule::GROUP );
-ashbsb_check( 'ok' === $ashbsb_state( 'hourly_check' ), 'nothing overdue: ok' );
+ashbsb_check( $ashbsb_baseline === $ashbsb_state( 'hourly_check' ), 'late action gone: back as it was' );
 
 // The checklist on the Subscriptions settings tab.
 ob_start();
@@ -151,5 +152,13 @@ $ashbsb_force = static function () {
 add_filter( 'ashbsb_payer', $ashbsb_force, 99 );
 ashbsb_check( false !== strpos( $ashbsb_box( $ashbsb_card ), 'Another plugin chose invoice payments.' ), 'box: payer forced to invoices by another plugin' );
 remove_filter( 'ashbsb_payer', $ashbsb_force, 99 );
+
+// Leave nothing live behind: later scripts sweep every due subscription.
+foreach ( $GLOBALS['ashbsb_made'] as $ashbsb_made_id ) {
+	$ashbsb_made_sub = Subscription::get_fresh( (int) $ashbsb_made_id );
+	if ( null !== $ashbsb_made_sub && ! \Ashbi\Subscriptions\Domain\Status::is_ended( $ashbsb_made_sub->status() ) ) {
+		$ashbsb_made_sub->move_to( 'cancelled' );
+	}
+}
 
 echo "Ready to renew: reasons, checklist and box passed.\n";

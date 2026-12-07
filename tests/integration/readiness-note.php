@@ -12,6 +12,8 @@ use Ashbi\Subscriptions\Subscription;
 
 require __DIR__ . '/helpers.php';
 
+$GLOBALS['ashbsb_made'] = array();
+
 ashbsb_use_test_stripe();
 add_filter( 'pre_wp_mail', '__return_true' );
 
@@ -32,6 +34,7 @@ $ashbsb_sub_for = static function ( string $method ) use ( $ashbsb_prod ): Subsc
 	WC_Stripe_Order_Helper::get_instance()->update_stripe_source_id( $o, 'pm_note' );
 	$o->calculate_totals();
 	$o->save();
+	$GLOBALS['ashbsb_made'][] = $o->get_id();
 	return Subscription::start( $o, Frequency::from( 'month', 1 ), 1, 'active', new DateTimeImmutable( '+10 days', new DateTimeZone( 'UTC' ) ), 'T' );
 };
 $ashbsb_notes = static function ( WC_Order $order ): string {
@@ -59,5 +62,13 @@ $ashbsb_ren  = $ashbsb_invoice( $ashbsb_sub_for( 'cheque' ) );
 $ashbsb_text = $ashbsb_notes( $ashbsb_ren );
 ashbsb_check( false !== strpos( $ashbsb_text, 'Renewal: payment requested from the customer by email.' ), 'cheque: the usual invoice note' );
 ashbsb_check( false === strpos( $ashbsb_text, 'instead of charging the card' ), 'cheque: no "instead of charging" note' );
+
+// Leave nothing live behind: later scripts sweep every due subscription.
+foreach ( $GLOBALS['ashbsb_made'] as $ashbsb_made_id ) {
+	$ashbsb_made_sub = Subscription::get_fresh( (int) $ashbsb_made_id );
+	if ( null !== $ashbsb_made_sub && ! \Ashbi\Subscriptions\Domain\Status::is_ended( $ashbsb_made_sub->status() ) ) {
+		$ashbsb_made_sub->move_to( 'cancelled' );
+	}
+}
 
 echo "Ready to renew: invoice note passed.\n";

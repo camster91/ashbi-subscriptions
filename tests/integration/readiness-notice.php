@@ -12,6 +12,8 @@ use Ashbi\Subscriptions\Subscription;
 
 require __DIR__ . '/helpers.php';
 
+$GLOBALS['ashbsb_made'] = array();
+
 ashbsb_use_test_bnpl();
 Ashbsb_Test_Stripe_Gateway::$saved_cards = true;
 
@@ -31,6 +33,7 @@ $ashbsb_sub_for = static function ( string $method, string $status = 'active' ) 
 	WC_Stripe_Order_Helper::get_instance()->update_stripe_source_id( $o, 'pm_notice' );
 	$o->calculate_totals();
 	$o->save();
+	$GLOBALS['ashbsb_made'][] = $o->get_id();
 	return Subscription::start( $o, Frequency::from( 'month', 1 ), 1, $status, new DateTimeImmutable( '+10 days', new DateTimeZone( 'UTC' ) ), 'T' );
 };
 
@@ -109,5 +112,13 @@ ashbsb_check( false === get_transient( Notice::CACHE ), 'saving WooCommerce sett
 set_transient( Notice::CACHE, array( 'count' => 999, 'reason' => 'saved_cards' ), 10 * MINUTE_IN_SECONDS );
 do_action( 'deactivated_plugin', 'woocommerce-gateway-stripe/woocommerce-gateway-stripe.php', false );
 ashbsb_check( false === get_transient( Notice::CACHE ), 'switching a plugin off clears the cache' );
+
+// Leave nothing live behind: later scripts sweep every due subscription.
+foreach ( $GLOBALS['ashbsb_made'] as $ashbsb_made_id ) {
+	$ashbsb_made_sub = Subscription::get_fresh( (int) $ashbsb_made_id );
+	if ( null !== $ashbsb_made_sub && ! \Ashbi\Subscriptions\Domain\Status::is_ended( $ashbsb_made_sub->status() ) ) {
+		$ashbsb_made_sub->move_to( 'cancelled' );
+	}
+}
 
 echo "Ready to renew: banner passed.\n";
