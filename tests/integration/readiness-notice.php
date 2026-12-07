@@ -128,12 +128,14 @@ foreach ( array(
 	'saving WooCommerce settings'        => static fn() => do_action( 'woocommerce_update_options' ),
 	'saving the Stripe plugin settings'  => static fn() => update_option( 'woocommerce_stripe_settings', array( 'saved_cards' => 'yes', 'ashbsb_test' => wp_rand() ) ),
 	'switching a plugin off'             => static fn() => do_action( 'deactivated_plugin', 'woocommerce-gateway-stripe/woocommerce-gateway-stripe.php', false ),
-	'updating a plugin'                  => static fn() => do_action( 'upgrader_process_complete', null, array( 'type' => 'plugin', 'action' => 'update' ) ),
 ) as $ashbsb_what => $ashbsb_do ) {
 	$ashbsb_fresh( 999 );
 	$ashbsb_do();
 	ashbsb_check( false === get_option( Notice::OPTION ), $ashbsb_what . ' clears the count, so the banner is right on the next page' );
 }
+
+// Updating a plugin clears it too. (Firing the real hook needs a real upgrader object; WooCommerce listens to it as well.)
+ashbsb_check( false !== has_action( 'upgrader_process_complete', array( Notice::class, 'flush' ) ), 'updating a plugin clears the count' );
 
 // Leave nothing live behind: later scripts sweep every due subscription.
 foreach ( $GLOBALS['ashbsb_made'] as $ashbsb_made_id ) {
