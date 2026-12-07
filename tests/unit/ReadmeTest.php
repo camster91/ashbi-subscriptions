@@ -33,4 +33,14 @@ final class ReadmeTest extends TestCase {
 		self::assertMatchesRegularExpression( '/subscribe again/i', $answer[1], 'says how a customer gets a new price' );
 		self::assertMatchesRegularExpression( '/shipping[^.]*first order/i', $answer[1], 'says renewal shipping repeats the first order\'s shipping' );
 	}
+
+	public function test_faq_explains_how_to_check_renewals_will_charge(): void {
+		$readme = (string) file_get_contents( dirname( __DIR__, 2 ) . '/readme.txt' );
+		self::assertSame( 1, preg_match( '/^== Frequently Asked Questions ==\s*$(.*?)(?=^== )/ms', $readme, $faq ), 'FAQ section present' );
+		self::assertSame( 1, preg_match( '/^= [^=\n]*(sure|check)[^=\n]*renew[^=\n]*=\s*$(.*?)(?=^= |\z)/msi', $faq[1], $answer ), 'an FAQ question about checking renewals will work' );
+		self::assertMatchesRegularExpression( '/Ready to renew/', $answer[2], 'names the Ready to renew checklist' );
+		self::assertMatchesRegularExpression( '/Settings[^.]*Subscriptions/', $answer[2], 'says where it is' );
+		self::assertMatchesRegularExpression( '/invoice/i', $answer[2], 'says what happens when a check fails' );
+		self::assertMatchesRegularExpression( '/Payment/', $answer[2], 'mentions the Payment line in the Subscription box' );
+	}
 }
