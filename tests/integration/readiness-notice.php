@@ -8,6 +8,7 @@
 
 use Ashbi\Subscriptions\Admin\Notice;
 use Ashbi\Subscriptions\Domain\Frequency;
+use Ashbi\Subscriptions\Renewal\Schedule;
 use Ashbi\Subscriptions\Subscription;
 
 require __DIR__ . '/helpers.php';
@@ -41,9 +42,15 @@ $ashbsb_card   = $ashbsb_sub_for( 'stripe_ashbsbtest' );
 $ashbsb_paused = $ashbsb_sub_for( 'stripe_ashbsbtest', 'paused' );
 $ashbsb_cheque = $ashbsb_sub_for( 'cheque' );
 $ashbsb_bnpl   = $ashbsb_sub_for( 'stripe_ashbsbbnpl' );
+$ashbsb_gone   = $ashbsb_sub_for( 'stripe_gone' );
 $ashbsb_ended  = $ashbsb_sub_for( 'stripe_ashbsbtest' );
 $ashbsb_ended->move_to( 'cancelled' );
 $ashbsb_ids = array( $ashbsb_card->id(), $ashbsb_paused->id(), $ashbsb_cheque->id(), $ashbsb_bnpl->id(), $ashbsb_ended->id() );
+
+// A subscription whose Stripe method is gone is counted, with that reason.
+$ashbsb_t = Notice::tally( array( $ashbsb_gone->id(), $ashbsb_cheque->id() ), false );
+ashbsb_check( 1 === $ashbsb_t['count'] && 'gateway_missing' === $ashbsb_t['reason'], 'missing Stripe method: counted as gateway_missing' );
+$ashbsb_gone->move_to( 'cancelled' );
 
 // Live subscriptions only.
 $ashbsb_live = Notice::live_ids();
@@ -100,18 +107,33 @@ wp_set_current_user( $ashbsb_editor );
 ashbsb_check( ! Notice::should_show( $ashbsb_screen( 'woocommerce_page_wc-orders' ) ), 'user without manage_woocommerce: not shown' );
 wp_set_current_user( 0 );
 
-// The cache: reused until something changes, so big stores don't recount on every admin page.
-set_transient( Notice::CACHE, array( 'count' => 999, 'reason' => 'saved_cards' ), 10 * MINUTE_IN_SECONDS );
-ashbsb_check( 999 === Notice::affected()['count'], 'cached count reused' );
-do_action( Subscription::CHANGED, $ashbsb_card->id(), 'active', 'paused' );
-ashbsb_check( false === get_transient( Notice::CACHE ), 'a subscription change clears the cache' );
-ashbsb_check( 999 !== Notice::affected()['count'] && false !== get_transient( Notice::CACHE ), 'then it is counted again and cached' );
-set_transient( Notice::CACHE, array( 'count' => 999, 'reason' => 'saved_cards' ), 10 * MINUTE_IN_SECONDS );
-do_action( 'woocommerce_update_options' );
-ashbsb_check( false === get_transient( Notice::CACHE ), 'saving WooCommerce settings clears the cache' );
-set_transient( Notice::CACHE, array( 'count' => 999, 'reason' => 'saved_cards' ), 10 * MINUTE_IN_SECONDS );
-do_action( 'deactivated_plugin', 'woocommerce-gateway-stripe/woocommerce-gateway-stripe.php', false );
-ashbsb_check( false === get_transient( Notice::CACHE ), 'switching a plugin off clears the cache' );
+// The cache. Subscription changes (every renewal, checkout and status move) don't make an admin page recount:
+// they mark the count stale and queue one background recount. Settings and plugin changes recount at once.
+$ashbsb_fresh = static function ( int $count, string $reason = 'saved_cards', int $age = 0 ): void {
+	update_option( Notice::OPTION, array( 'count' => $count, 'reason' => $reason, 'methods' => array(), 'at' => time() - $age, 'stale' => false ), false );
+};
+$ashbsb_fresh( 999 );
+ashbsb_check( 999 === Notice::affected()['count'], 'fresh count reused' );
+as_unschedule_all_actions( Notice::RECOUNT, array(), Schedule::GROUP );
+do_action( Subscription::CHANGED, $ashbsb_card->id() );
+ashbsb_check( 999 === Notice::affected()['count'], 'after a subscription change the last count still shows (no recount on the page)' );
+ashbsb_check( as_has_scheduled_action( Notice::RECOUNT, array(), Schedule::GROUP ), 'and one background recount is queued' );
+do_action( Notice::RECOUNT );
+ashbsb_check( 999 !== Notice::affected()['count'], 'the background recount updates it' );
+$ashbsb_fresh( 999, 'saved_cards', 11 * MINUTE_IN_SECONDS );
+ashbsb_check( 999 !== Notice::affected()['count'], 'a count older than 10 minutes is recounted' );
+$ashbsb_fresh( 999, 'hourly_check', 2 * MINUTE_IN_SECONDS );
+ashbsb_check( 999 !== Notice::affected()['count'], 'an hourly-check warning is only trusted for a minute' );
+foreach ( array(
+	'saving WooCommerce settings'        => static fn() => do_action( 'woocommerce_update_options' ),
+	'saving the Stripe plugin settings'  => static fn() => update_option( 'woocommerce_stripe_settings', array( 'saved_cards' => 'yes', 'ashbsb_test' => wp_rand() ) ),
+	'switching a plugin off'             => static fn() => do_action( 'deactivated_plugin', 'woocommerce-gateway-stripe/woocommerce-gateway-stripe.php', false ),
+	'updating a plugin'                  => static fn() => do_action( 'upgrader_process_complete', null, array( 'type' => 'plugin', 'action' => 'update' ) ),
+) as $ashbsb_what => $ashbsb_do ) {
+	$ashbsb_fresh( 999 );
+	$ashbsb_do();
+	ashbsb_check( false === get_option( Notice::OPTION ), $ashbsb_what . ' clears the count, so the banner is right on the next page' );
+}
 
 // Leave nothing live behind: later scripts sweep every due subscription.
 foreach ( $GLOBALS['ashbsb_made'] as $ashbsb_made_id ) {

@@ -77,7 +77,7 @@ $ashbsb_gw->enabled = 'yes';
 
 // The checklist.
 $ashbsb_ids = array_column( Readiness::checks(), 'id' );
-ashbsb_check( array( 'stripe_plugin', 'stripe_enabled', 'saved_cards', 'hourly_check', 'products', 'stripe_mode' ) === $ashbsb_ids, 'checklist lines in order: ' . implode( ',', $ashbsb_ids ) );
+ashbsb_check( array( 'stripe_plugin', 'stripe_enabled', 'saved_cards', 'payment_methods', 'hourly_check', 'products', 'stripe_mode' ) === $ashbsb_ids, 'checklist lines in order: ' . implode( ',', $ashbsb_ids ) );
 foreach ( Readiness::checks() as $ashbsb_c ) {
 	ashbsb_check( in_array( $ashbsb_c['state'], array( 'ok', 'problem', 'info' ), true ) && '' !== trim( $ashbsb_c['label'] ), 'line ' . $ashbsb_c['id'] . ' has a state and a label' );
 	ashbsb_check( 'problem' !== $ashbsb_c['state'] || '' !== $ashbsb_c['fix_url'], 'problem line ' . $ashbsb_c['id'] . ' has a Fix it link' );
@@ -96,23 +96,43 @@ Ashbsb_Test_Stripe_Gateway::$saved_cards = false;
 ashbsb_check( 'problem' === $ashbsb_state( 'saved_cards' ), 'saved cards off on the stand-in gateway: problem' );
 Ashbsb_Test_Stripe_Gateway::$saved_cards = true;
 
+// A live subscription whose Stripe method is no longer registered: the checklist names it (the banner links here).
+$ashbsb_line = static function ( string $id ): array {
+	foreach ( Readiness::checks() as $c ) {
+		if ( $id === $c['id'] ) {
+			return $c;
+		}
+	}
+	return array();
+};
+$ashbsb_pm = $ashbsb_line( 'payment_methods' );
+ashbsb_check( 'problem' === $ashbsb_pm['state'] && false !== strpos( $ashbsb_pm['label'], 'stripe_gone' ) && '' !== $ashbsb_pm['fix_url'], 'missing Stripe method: problem line naming it, with a Fix it link' );
+$ashbsb_gone->move_to( 'cancelled' );
+ashbsb_check( false === strpos( (string) $ashbsb_line( 'payment_methods' )['label'], 'stripe_gone' ), 'once that subscription has ended, the method is no longer listed' );
+
 // A product offering Subscribe and save makes the products line ready.
 $ashbsb_prod->update_meta_data( '_ashbsb_enabled', 'yes' );
 $ashbsb_prod->update_meta_data( '_ashbsb_frequencies', '1_month' );
 $ashbsb_prod->save();
 ashbsb_check( 'ok' === $ashbsb_state( 'products' ), 'a subscription product exists' );
 
-// The hourly check. Other scripts may leave jobs overdue (the CLI never runs them), so compare with where it started.
+// The hourly check, judged at a fixed moment long ago so jobs other scripts left overdue can't hide a wrong answer.
+$ashbsb_then   = time() - 10 * YEAR_IN_SECONDS;
+$ashbsb_hourly = static function () use ( $ashbsb_then ): string {
+	return Readiness::evaluate( Readiness::sweep_facts( $ashbsb_then ) )['hourly_check'];
+};
 Schedule::ensure_sweep();
-$ashbsb_baseline = $ashbsb_state( 'hourly_check' );
+ashbsb_check( 'ok' === $ashbsb_hourly(), 'hourly check scheduled, nothing late: ok' );
 as_unschedule_all_actions( Schedule::SWEEP, array(), Schedule::GROUP );
-ashbsb_check( 'problem' === $ashbsb_state( 'hourly_check' ), 'hourly check missing: problem' );
+ashbsb_check( 'problem' === $ashbsb_hourly(), 'hourly check missing: problem' );
 Schedule::ensure_sweep();
-ashbsb_check( $ashbsb_baseline === $ashbsb_state( 'hourly_check' ), 'scheduled again: back as it was' );
-as_schedule_single_action( time() - 2 * HOUR_IN_SECONDS, 'ashbsb_ready_test_late', array(), Schedule::GROUP );
-ashbsb_check( 'problem' === $ashbsb_state( 'hourly_check' ), 'an action two hours overdue: problem' );
+ashbsb_check( 'ok' === $ashbsb_hourly(), 'scheduled again: ok' );
+as_schedule_single_action( $ashbsb_then - 3 * HOUR_IN_SECONDS, 'ashbsb_ready_test_late', array(), Schedule::GROUP );
+ashbsb_check( 'ok' === $ashbsb_hourly(), 'a job a few hours late (a quiet night): still ok' );
+as_schedule_single_action( $ashbsb_then - 2 * DAY_IN_SECONDS, 'ashbsb_ready_test_late', array(), Schedule::GROUP );
+ashbsb_check( 'problem' === $ashbsb_hourly(), 'a job two days late: problem' );
 as_unschedule_all_actions( 'ashbsb_ready_test_late', array(), Schedule::GROUP );
-ashbsb_check( $ashbsb_baseline === $ashbsb_state( 'hourly_check' ), 'late action gone: back as it was' );
+ashbsb_check( 'ok' === $ashbsb_hourly(), 'late jobs gone: ok' );
 
 // The checklist on the Subscriptions settings tab.
 ob_start();
@@ -144,6 +164,19 @@ ashbsb_check( false !== strpos( $ashbsb_box( $ashbsb_paused ), 'Card, charged au
 $ashbsb_ended = $ashbsb_sub_for( 'stripe_ashbsbtest' );
 $ashbsb_ended->move_to( 'cancelled' );
 ashbsb_check( false === strpos( $ashbsb_box( Subscription::get( $ashbsb_ended->id() ) ), 'charged automatically' ), 'box: no Payment row once cancelled' );
+
+// A renewal paid on the site with a different card: renewals use that card from now on, and the box agrees.
+$ashbsb_new_card = $ashbsb_sub_for( 'stripe_ashbsbtest' );
+$ashbsb_renewal  = wc_create_order( array( 'customer_id' => 1 ) );
+$ashbsb_renewal->set_payment_method( 'stripe_ashbsbtest' );
+$ashbsb_renewal->update_meta_data( Subscription::PARENT, (string) $ashbsb_new_card->id() );
+WC_Stripe_Order_Helper::get_instance()->update_stripe_customer_id( $ashbsb_renewal, 'cus_ready' );
+WC_Stripe_Order_Helper::get_instance()->update_stripe_source_id( $ashbsb_renewal, 'pm_second' );
+$ashbsb_renewal->save();
+StripeGateway::remember_card( $ashbsb_renewal->get_id() );
+$ashbsb_new_card = Subscription::get_fresh( $ashbsb_new_card->id() );
+ashbsb_check( 'pm_second' === WC_Stripe_Order_Helper::get_instance()->get_stripe_source_id( $ashbsb_new_card->order() ), 'the new card is remembered on the first order' );
+ashbsb_check( '' === StripeGateway::renewal_reason( $ashbsb_new_card ) && false !== strpos( $ashbsb_box( $ashbsb_new_card ), 'Card, charged automatically' ), 'new card: still charged automatically' );
 
 // Another plugin forcing invoices: the box says so rather than guessing.
 $ashbsb_force = static function () {

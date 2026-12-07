@@ -18,8 +18,10 @@ final class ReadinessTest extends TestCase {
 				'stripe_subs'         => true,
 				'can_renew'           => true,
 				'saved_cards_problem' => false,
+				'missing_methods'     => array(),
 				'sweep_scheduled'     => true,
 				'oldest_overdue'      => null,
+				'late_after'          => 86400,
 				'now'                 => self::NOW,
 				'has_products'        => true,
 				'test_mode'           => true,
@@ -37,8 +39,9 @@ final class ReadinessTest extends TestCase {
 			array(
 				'stripe_plugin'  => 'ok',
 				'stripe_enabled' => 'ok',
-				'saved_cards'    => 'ok',
-				'hourly_check'   => 'ok',
+				'saved_cards'     => 'ok',
+				'payment_methods' => 'ok',
+				'hourly_check'    => 'ok',
 				'products'       => 'ok',
 				'stripe_mode'    => 'info',
 			),
@@ -51,6 +54,7 @@ final class ReadinessTest extends TestCase {
 		self::assertSame( 'problem', $states['stripe_plugin'] );
 		self::assertSame( 'problem', $states['stripe_enabled'] );
 		self::assertSame( 'problem', $states['saved_cards'] );
+		self::assertSame( 'problem', $states['payment_methods'] );
 		self::assertArrayNotHasKey( 'stripe_mode', $states, 'no mode line without the plugin' );
 	}
 
@@ -66,6 +70,7 @@ final class ReadinessTest extends TestCase {
 		self::assertSame( 'info', $states['stripe_plugin'] );
 		self::assertArrayNotHasKey( 'stripe_enabled', $states );
 		self::assertArrayNotHasKey( 'saved_cards', $states );
+		self::assertArrayNotHasKey( 'payment_methods', $states );
 		self::assertArrayNotHasKey( 'stripe_mode', $states );
 		self::assertSame( 'ok', $states['hourly_check'] );
 	}
@@ -87,9 +92,25 @@ final class ReadinessTest extends TestCase {
 		self::assertSame( 'problem', Readiness::evaluate( self::facts( array( 'sweep_scheduled' => false ) ) )['hourly_check'] );
 	}
 
-	public function test_hourly_check_overdue_by_more_than_an_hour(): void {
-		self::assertSame( 'problem', Readiness::evaluate( self::facts( array( 'oldest_overdue' => self::NOW - 3601 ) ) )['hourly_check'] );
-		self::assertSame( 'ok', Readiness::evaluate( self::facts( array( 'oldest_overdue' => self::NOW - 3599 ) ) )['hourly_check'] );
+	public function test_hourly_check_waits_as_long_as_action_scheduler_before_calling_jobs_late(): void {
+		// A quiet store's background tasks only run when someone visits: a few hours late overnight is normal.
+		self::assertSame( 'ok', Readiness::evaluate( self::facts( array( 'oldest_overdue' => self::NOW - 7 * 3600 ) ) )['hourly_check'] );
+		self::assertSame( 'problem', Readiness::evaluate( self::facts( array( 'oldest_overdue' => self::NOW - 86401 ) ) )['hourly_check'] );
+		self::assertSame( 'ok', Readiness::evaluate( self::facts( array( 'oldest_overdue' => self::NOW - 86399 ) ) )['hourly_check'] );
+		self::assertSame( 'problem', Readiness::evaluate( self::facts( array( 'late_after' => 3600, 'oldest_overdue' => self::NOW - 3601 ) ) )['hourly_check'], 'uses the store\'s own past-due setting' );
+	}
+
+	public function test_hourly_check_without_a_late_after_fact_waits_a_day(): void {
+		$facts = self::facts( array( 'oldest_overdue' => self::NOW - 7200 ) );
+		unset( $facts['late_after'] );
+		self::assertSame( 'ok', Readiness::evaluate( $facts )['hourly_check'] );
+	}
+
+	public function test_stripe_method_no_longer_available(): void {
+		$states = Readiness::evaluate( self::facts( array( 'missing_methods' => array( 'stripe_sepa' ) ) ) );
+		self::assertSame( 'problem', $states['payment_methods'] );
+		self::assertSame( 'ok', $states['saved_cards'] );
+		self::assertSame( 'ok', $states['stripe_plugin'] );
 	}
 
 	public function test_no_products_yet(): void {

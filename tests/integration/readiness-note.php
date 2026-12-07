@@ -14,7 +14,7 @@ require __DIR__ . '/helpers.php';
 
 $GLOBALS['ashbsb_made'] = array();
 
-ashbsb_use_test_stripe();
+ashbsb_use_test_bnpl();
 add_filter( 'pre_wp_mail', '__return_true' );
 
 $ashbsb_prod = new WC_Product_Simple();
@@ -62,6 +62,11 @@ $ashbsb_ren  = $ashbsb_invoice( $ashbsb_sub_for( 'cheque' ) );
 $ashbsb_text = $ashbsb_notes( $ashbsb_ren );
 ashbsb_check( false !== strpos( $ashbsb_text, 'Renewal: payment requested from the customer by email.' ), 'cheque: the usual invoice note' );
 ashbsb_check( false === strpos( $ashbsb_text, 'instead of charging the card' ), 'cheque: no "instead of charging" note' );
+
+// Klarna or Afterpay is meant to be invoiced: no "instead of charging the card" note either.
+$ashbsb_ren  = $ashbsb_invoice( $ashbsb_sub_for( 'stripe_ashbsbbnpl' ) );
+$ashbsb_text = $ashbsb_notes( $ashbsb_ren );
+ashbsb_check( false !== strpos( $ashbsb_text, 'Renewal: payment requested from the customer by email.' ) && false === strpos( $ashbsb_text, 'instead of charging the card' ), 'pay-later: usual note only' );
 
 // Leave nothing live behind: later scripts sweep every due subscription.
 foreach ( $GLOBALS['ashbsb_made'] as $ashbsb_made_id ) {
