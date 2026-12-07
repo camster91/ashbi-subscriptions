@@ -27,9 +27,11 @@ final class Readiness {
 	public const STORE_WIDE = array( 'stripe_plugin', 'gateway_missing', 'saved_cards' );
 
 	/**
-	 * How late a scheduled renewal job may be before the hourly check counts as not running.
+	 * How late a scheduled job may be before the hourly check counts as not running, unless the store says otherwise:
+	 * one day, like Action Scheduler's own past-due warning (a literal, so unit tests need no WordPress). Quiet stores
+	 * only run background tasks when someone visits, so a few hours late overnight is normal.
 	 */
-	private const LATE = 3600; // One hour, in seconds (a literal, so unit tests need no WordPress).
+	private const LATE = 86400;
 
 	/**
 	 * Turn facts about the store into a state for each check: ok, problem or info. No WordPress calls here.
@@ -48,12 +50,14 @@ final class Readiness {
 		} else {
 			$states['stripe_plugin']  = $plugin_ok ? 'ok' : 'problem';
 			$states['stripe_enabled'] = $plugin_ok && ! empty( $facts['can_renew'] ) ? 'ok' : 'problem';
-			$states['saved_cards']    = $plugin_ok && empty( $facts['saved_cards_problem'] ) ? 'ok' : 'problem';
+			$states['saved_cards']     = $plugin_ok && empty( $facts['saved_cards_problem'] ) ? 'ok' : 'problem';
+			$states['payment_methods'] = $plugin_ok && empty( $facts['missing_methods'] ) ? 'ok' : 'problem';
 		}
 
 		$overdue                = isset( $facts['oldest_overdue'] ) ? (int) $facts['oldest_overdue'] : null;
 		$now                    = isset( $facts['now'] ) ? (int) $facts['now'] : 0;
-		$late                   = null !== $overdue && $now - $overdue > self::LATE;
+		$late_after             = isset( $facts['late_after'] ) && (int) $facts['late_after'] > 0 ? (int) $facts['late_after'] : self::LATE;
+		$late                   = null !== $overdue && $now - $overdue > $late_after;
 		$states['hourly_check'] = ! empty( $facts['sweep_scheduled'] ) && ! $late ? 'ok' : 'problem';
 		$states['products']     = ! empty( $facts['has_products'] ) ? 'ok' : 'problem';
 
@@ -66,17 +70,20 @@ final class Readiness {
 	/**
 	 * Facts about the hourly renewal check.
 	 *
-	 * @return array{sweep_scheduled:bool, oldest_overdue:?int, now:int}
+	 * @param int|null $now The moment to judge at (default now).
+	 * @return array{sweep_scheduled:bool, oldest_overdue:?int, now:int, late_after:int}
 	 */
-	public static function sweep_facts(): array {
-		$now     = time();
-		$overdue = null;
+	public static function sweep_facts( ?int $now = null ): array {
+		$now        = $now ?? time();
+		$late_after = (int) apply_filters( 'action_scheduler_pastdue_actions_seconds', DAY_IN_SECONDS );
+		$late_after = $late_after > 0 ? $late_after : self::LATE;
+		$overdue    = null;
 		if ( function_exists( 'as_get_scheduled_actions' ) ) {
 			$late = as_get_scheduled_actions(
 				array(
 					'group'        => Schedule::GROUP,
 					'status'       => 'pending',
-					'date'         => gmdate( 'Y-m-d H:i:s', $now - self::LATE - 1 ),
+					'date'         => gmdate( 'Y-m-d H:i:s', $now - $late_after - 1 ),
 					'date_compare' => '<=',
 					'per_page'     => 1,
 					'orderby'      => 'date',
@@ -94,6 +101,7 @@ final class Readiness {
 			'sweep_scheduled' => function_exists( 'as_has_scheduled_action' ) && as_has_scheduled_action( Schedule::SWEEP, array(), Schedule::GROUP ),
 			'oldest_overdue'  => $overdue,
 			'now'             => $now,
+			'late_after'      => $late_after,
 		);
 	}
 
@@ -108,14 +116,8 @@ final class Readiness {
 	 * Gather the facts from this site.
 	 */
 	public static function facts(): array {
-		$methods = array();
-		foreach ( Notice::live_ids() as $id ) {
-			$order = wc_get_order( $id );
-			if ( $order instanceof WC_Order ) {
-				$methods[ (string) $order->get_payment_method() ] = true;
-			}
-		}
-		$methods     = array_keys( $methods );
+		// The payment methods live subscriptions use, from the banner's count (counted again here if out of date).
+		$methods     = Notice::current( false )['methods'];
 		$stripe_subs = array() !== array_filter( $methods, array( StripeGateway::class, 'is_stripe' ) );
 		$products    = function_exists( 'wc_get_products' ) ? wc_get_products(
 			array(
@@ -134,6 +136,7 @@ final class Readiness {
 				'stripe_subs'         => $stripe_subs,
 				'can_renew'           => StripeGateway::can_renew(),
 				'saved_cards_problem' => StripeGateway::saved_cards_problem( $methods ),
+				'missing_methods'     => StripeGateway::missing_methods( $methods ),
 				'has_products'        => array() !== (array) $products,
 				'test_mode'           => StripeGateway::test_mode(),
 			),
@@ -148,7 +151,8 @@ final class Readiness {
 	 */
 	public static function checks(): array {
 		$facts  = self::facts();
-		$stripe = admin_url( 'admin.php?page=wc-settings&tab=checkout&section=stripe' );
+		$stripe  = admin_url( 'admin.php?page=wc-settings&tab=checkout&section=stripe' );
+		$install = current_user_can( 'install_plugins' ) ? admin_url( 'plugin-install.php?tab=search&type=term&s=woocommerce-gateway-stripe' ) : admin_url( 'plugins.php' );
 		$out    = array();
 		foreach ( self::evaluate( $facts ) as $id => $state ) {
 			$label = '';
@@ -157,7 +161,7 @@ final class Readiness {
 				case 'stripe_plugin':
 					if ( 'info' === $state ) {
 						$label = __( 'Automatic card renewals need the WooCommerce Stripe Gateway plugin. Without it, every renewal is sent as an invoice email.', 'ashbi-subscriptions' );
-						$url   = admin_url( 'plugin-install.php?tab=search&type=term&s=woocommerce-gateway-stripe' );
+						$url   = $install;
 					} elseif ( 'ok' === $state ) {
 						$label = __( 'The WooCommerce Stripe Gateway plugin is active and up to date.', 'ashbi-subscriptions' );
 					} elseif ( $facts['stripe_present'] ) {
@@ -165,7 +169,7 @@ final class Readiness {
 						$url   = admin_url( 'plugins.php' );
 					} else {
 						$label = __( 'Install and activate WooCommerce Stripe Gateway 10.0 or newer. Until then, renewals are sent as invoice emails.', 'ashbi-subscriptions' );
-						$url   = admin_url( 'plugin-install.php?tab=search&type=term&s=woocommerce-gateway-stripe' );
+						$url   = $install;
 					}
 					break;
 				case 'stripe_enabled':
@@ -182,6 +186,21 @@ final class Readiness {
 					} else {
 						$label = $facts['plugin_ok'] ? __( 'Turn on Saved cards in the Stripe settings. Without it no card is kept, so renewals are invoiced.', 'ashbi-subscriptions' ) : __( 'Needs the Stripe plugin first.', 'ashbi-subscriptions' );
 						$url   = $facts['plugin_ok'] ? $stripe : admin_url( 'plugins.php' );
+					}
+					break;
+				case 'payment_methods':
+					if ( 'ok' === $state ) {
+						$label = __( 'Every Stripe payment method your subscriptions use is available.', 'ashbi-subscriptions' );
+					} elseif ( ! $facts['plugin_ok'] ) {
+						$label = __( 'Needs the Stripe plugin first.', 'ashbi-subscriptions' );
+						$url   = admin_url( 'plugins.php' );
+					} else {
+						$label = sprintf(
+							/* translators: %s: payment method IDs, such as "stripe_sepa". */
+							__( 'Some subscriptions were paid with a Stripe payment method that is no longer available (%s), so they renew by invoice. Turn it back on in the Stripe settings.', 'ashbi-subscriptions' ),
+							implode( ', ', $facts['missing_methods'] )
+						);
+						$url = $stripe;
 					}
 					break;
 				case 'hourly_check':

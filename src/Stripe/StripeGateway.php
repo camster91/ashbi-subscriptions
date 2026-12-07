@@ -203,6 +203,26 @@ final class StripeGateway implements Charger {
 	}
 
 	/**
+	 * Stripe payment methods used by live subscriptions that can no longer renew automatically because their gateway
+	 * is gone (or lost its renewal methods). Checked only once the Stripe plugin itself is fine.
+	 *
+	 * @param string[] $methods Payment method IDs used by live subscriptions.
+	 * @return string[]
+	 */
+	public static function missing_methods( array $methods ): array {
+		$missing = array();
+		foreach ( $methods as $method ) {
+			$method  = (string) $method;
+			$gateway = self::is_stripe( $method ) ? self::gateway( $method ) : null;
+			if ( self::is_stripe( $method ) && ( null === $gateway || ! method_exists( $gateway, 'process_subscription_payment' ) || ! method_exists( $gateway, 'prepare_order_source' ) ) ) {
+				$missing[] = $method;
+			}
+		}
+		sort( $missing );
+		return array_values( array_unique( $missing ) );
+	}
+
+	/**
 	 * Whether the main Stripe gateway is in test mode; null when it isn't there. Reads the setting only, never keys.
 	 */
 	public static function test_mode(): ?bool {
@@ -224,7 +244,8 @@ final class StripeGateway implements Charger {
 			return (string) $why;
 		}
 		$code = self::renewal_reason( $sub );
-		return '' === $code || 'not_stripe' === $code ? '' : \Ashbi\Subscriptions\Admin\Readiness::reason_text( $code, $sub->order() );
+		// Only a subscription that should have been charged gets the note: Klarna or Afterpay is always invoiced.
+		return in_array( $code, array( '', 'not_stripe', 'one_off' ), true ) ? '' : \Ashbi\Subscriptions\Admin\Readiness::reason_text( $code, $sub->order() );
 	}
 
 	/**

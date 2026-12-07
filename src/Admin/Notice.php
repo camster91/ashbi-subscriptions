@@ -22,7 +22,19 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Notice {
 
-	public const CACHE = 'ashbsb_affected';
+	/**
+	 * The last count: count, reason, the payment methods live subscriptions use, when it was made, and whether a
+	 * subscription has changed since. Not autoloaded.
+	 */
+	public const OPTION = 'ashbsb_affected';
+
+	/**
+	 * Background job that counts again after subscriptions change, so admin pages never have to.
+	 */
+	public const RECOUNT = 'ashbsb_recount';
+
+	private const MAX_AGE    = 600; // Count again after 10 minutes.
+	private const HOURLY_AGE = 60;  // A "won't renew on time" warning is only trusted for a minute.
 
 	/**
 	 * Statuses that will be billed again: these are the "live" subscriptions.
@@ -30,21 +42,89 @@ final class Notice {
 	public const LIVE = array( Status::TRIAL, Status::ACTIVE, Status::PAUSED, Status::PAST_DUE );
 
 	/**
-	 * Wire the hooks. The cache is cleared everywhere (cron, checkout, CLI); the banner prints in the admin only.
+	 * Wire the hooks. They run everywhere (cron, checkout, CLI); the banner prints in the admin only.
 	 */
 	public static function register(): void {
 		add_action( 'admin_notices', array( self::class, 'output' ) );
-		add_action( Subscription::CHANGED, array( self::class, 'flush' ) );
-		add_action( 'woocommerce_update_options', array( self::class, 'flush' ) );
-		add_action( 'activated_plugin', array( self::class, 'flush' ) );
-		add_action( 'deactivated_plugin', array( self::class, 'flush' ) );
+		add_action( self::RECOUNT, array( self::class, 'scan' ) );
+		// Subscriptions change all the time (every renewal and checkout): count again in the background.
+		add_action( Subscription::CHANGED, array( self::class, 'mark_stale' ) );
+		// A setting or plugin change can fix (or cause) the problem: count again on the next page, so the banner is right.
+		foreach ( array( 'woocommerce_update_options', 'update_option_woocommerce_stripe_settings', 'add_option_woocommerce_stripe_settings', 'activated_plugin', 'deactivated_plugin', 'upgrader_process_complete' ) as $hook ) {
+			add_action( $hook, array( self::class, 'flush' ) );
+		}
 	}
 
 	/**
-	 * Forget the cached count.
+	 * Forget the count, so the next admin page counts again.
 	 */
 	public static function flush(): void {
-		delete_transient( self::CACHE );
+		delete_option( self::OPTION );
+	}
+
+	/**
+	 * A subscription changed: keep showing the last count, and count again in one background job.
+	 */
+	public static function mark_stale(): void {
+		$last = get_option( self::OPTION );
+		if ( is_array( $last ) && empty( $last['stale'] ) ) {
+			$last['stale'] = true;
+			update_option( self::OPTION, $last, false );
+		}
+		if ( function_exists( 'as_has_scheduled_action' ) && function_exists( 'as_enqueue_async_action' ) && ! as_has_scheduled_action( self::RECOUNT, array(), \Ashbi\Subscriptions\Renewal\Schedule::GROUP ) ) {
+			as_enqueue_async_action( self::RECOUNT, array(), \Ashbi\Subscriptions\Renewal\Schedule::GROUP );
+		}
+	}
+
+	/**
+	 * Count now and remember the result.
+	 *
+	 * @return array{count:int, reason:string, methods:string[], at:int, stale:bool}
+	 */
+	public static function scan(): array {
+		$ids     = self::live_ids();
+		$methods = array();
+		foreach ( $ids as $id ) {
+			$order = wc_get_order( $id );
+			if ( $order instanceof \WC_Order ) {
+				$methods[ (string) $order->get_payment_method() ] = true;
+			}
+		}
+		$tally  = self::tally( $ids, Readiness::hourly_problem() );
+		$result = array(
+			'count'   => $tally['count'],
+			'reason'  => $tally['reason'],
+			'methods' => array_keys( $methods ),
+			'at'      => time(),
+			'stale'   => false,
+		);
+		update_option( self::OPTION, $result, false );
+		return $result;
+	}
+
+	/**
+	 * The last count, counted again when missing or too old. A count marked stale by a subscription change is
+	 * returned as it is when $accept_stale (the banner: its background recount is queued), else counted again.
+	 *
+	 * @param bool $accept_stale Whether a stale count will do.
+	 * @return array{count:int, reason:string, methods:string[], at:int, stale:bool}
+	 */
+	public static function current( bool $accept_stale ): array {
+		$last = get_option( self::OPTION );
+		if ( ! is_array( $last ) || ! isset( $last['count'], $last['reason'], $last['methods'], $last['at'] ) || ! is_array( $last['methods'] ) ) {
+			return self::scan();
+		}
+		$max = 'hourly_check' === $last['reason'] ? self::HOURLY_AGE : self::MAX_AGE;
+		if ( time() - (int) $last['at'] > $max || ( ! empty( $last['stale'] ) && ! $accept_stale ) ) {
+			return self::scan();
+		}
+		return array(
+			'count'   => (int) $last['count'],
+			'reason'  => (string) $last['reason'],
+			'methods' => array_map( 'strval', $last['methods'] ),
+			'at'      => (int) $last['at'],
+			'stale'   => ! empty( $last['stale'] ),
+		);
 	}
 
 	/**
@@ -117,21 +197,16 @@ final class Notice {
 	}
 
 	/**
-	 * The store's affected count, cached for 10 minutes.
+	 * The store's affected count for the banner.
 	 *
 	 * @return array{count:int, reason:string}
 	 */
 	public static function affected(): array {
-		$cached = get_transient( self::CACHE );
-		if ( is_array( $cached ) && isset( $cached['count'], $cached['reason'] ) ) {
-			return array(
-				'count'  => (int) $cached['count'],
-				'reason' => (string) $cached['reason'],
-			);
-		}
-		$result = self::tally( self::live_ids(), Readiness::hourly_problem() );
-		set_transient( self::CACHE, $result, 10 * MINUTE_IN_SECONDS );
-		return $result;
+		$last = self::current( true );
+		return array(
+			'count'  => $last['count'],
+			'reason' => $last['reason'],
+		);
 	}
 
 	/**
