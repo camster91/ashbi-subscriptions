@@ -87,9 +87,12 @@ final class OrderBox {
 			return '';
 		}
 
-		$rows = array(
+		$ended  = Status::is_ended( $sub->status() );
+		$charge = ! $ended && \Ashbi\Subscriptions\Renewal\Runner::payer( $sub ) instanceof \Ashbi\Subscriptions\Renewal\AutoPayer;
+		$rows   = array(
 			__( 'Status', 'ashbi-subscriptions' )   => OrdersList::label( $sub->status() ),
 			__( 'Renews', 'ashbi-subscriptions' )   => Terms::label( $sub->frequency() ),
+			__( 'Payment', 'ashbi-subscriptions' )  => $ended ? '' : ( $charge ? __( 'Card, charged automatically', 'ashbi-subscriptions' ) : __( 'Invoice email', 'ashbi-subscriptions' ) ),
 			__( 'Next', 'ashbi-subscriptions' )     => self::local( $sub->next_payment() ),
 			__( 'Trial ends', 'ashbi-subscriptions' ) => self::local( $sub->trial_end() ),
 			__( 'Paused until', 'ashbi-subscriptions' ) => self::local( $sub->pause_until() ),
@@ -102,6 +105,14 @@ final class OrderBox {
 			}
 		}
 		$out .= '</dl>';
+		if ( ! $ended && ! $charge ) {
+			$code = \Ashbi\Subscriptions\Stripe\StripeGateway::renewal_reason( $sub );
+			$out .= '<p class="ashbsb-box__why">' . esc_html( Readiness::reason_text( $code, $order ) );
+			if ( in_array( $code, Readiness::STORE_WIDE, true ) ) {
+				$out .= ' <a href="' . esc_url( Readiness::settings_url() ) . '">' . esc_html__( 'See the checklist', 'ashbi-subscriptions' ) . '</a>';
+			}
+			$out .= '</p>';
+		}
 		if ( '' !== $sub->terms() ) {
 			$out .= '<p><em>' . esc_html( $sub->terms() ) . '</em></p>';
 		}

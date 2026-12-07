@@ -135,7 +135,7 @@ $ashbsb_b = $ashbsb_box( $ashbsb_card );
 ashbsb_check( false !== strpos( $ashbsb_b, 'Invoice email' ) && false !== stripos( $ashbsb_b, 'saved cards' ) && false !== strpos( $ashbsb_b, esc_url( Readiness::settings_url() ) ), 'box: saved cards off explains why and links to the checklist' );
 Ashbsb_Test_Stripe_Gateway::$saved_cards = true;
 $ashbsb_b = $ashbsb_box( $ashbsb_bnpl );
-ashbsb_check( false !== strpos( $ashbsb_b, 'Invoice email' ) && false !== strpos( $ashbsb_b, 'can&#039;t be charged again' ) && false === strpos( $ashbsb_b, esc_url( Readiness::settings_url() ) ), 'box: pay-later explains why, no checklist link' );
+ashbsb_check( false !== strpos( $ashbsb_b, 'Invoice email' ) && false !== strpos( $ashbsb_b, 'can’t be charged again' ) && false === strpos( $ashbsb_b, esc_url( Readiness::settings_url() ) ), 'box: pay-later explains why, no checklist link' );
 $ashbsb_b = $ashbsb_box( $ashbsb_cheque );
 ashbsb_check( false !== strpos( $ashbsb_b, 'Paid with Cheque &lt;b&gt;X&lt;/b&gt;' ) && false === strpos( $ashbsb_b, '<b>X</b>' ), 'box: cheque names the method, escaped' );
 $ashbsb_paused = $ashbsb_sub_for( 'stripe_ashbsbtest', 'paused' );

@@ -71,7 +71,7 @@ ashbsb_check( 4 === $ashbsb_t['count'] && 'hourly_check' === $ashbsb_t['reason']
 $ashbsb_html = Notice::html( array( 'count' => 1, 'reason' => 'saved_cards' ) );
 ashbsb_check( false !== strpos( $ashbsb_html, '1 subscription ' ) && false !== stripos( $ashbsb_html, 'invoice' ) && false !== strpos( $ashbsb_html, 'See what to fix' ) && false !== strpos( $ashbsb_html, 'tab=ashbsb' ), 'banner: one subscription, invoices, link to the checklist' );
 $ashbsb_html = Notice::html( array( 'count' => 3, 'reason' => 'hourly_check' ) );
-ashbsb_check( false !== strpos( $ashbsb_html, '3 subscriptions' ) && false !== strpos( $ashbsb_html, 'won&#039;t renew on time' ), 'banner: hourly copy, plural' );
+ashbsb_check( false !== strpos( $ashbsb_html, '3 subscriptions' ) && false !== strpos( $ashbsb_html, 'won’t renew on time' ), 'banner: hourly copy, plural' );
 ashbsb_check( '' === Notice::html( array( 'count' => 0, 'reason' => '' ) ), 'banner: nothing when nothing is affected' );
 
 // Where and to whom it shows.

@@ -28,6 +28,8 @@ Ashbi Subscriptions adds a "Subscribe and save" option to your WooCommerce produ
 
 = For store owners =
 
+* A "Ready to renew" checklist under WooCommerce → Settings → Subscriptions shows whether renewals will charge cards, with a "Fix it" link for each problem.
+* Each subscription's Subscription box says how it renews: "Card, charged automatically" or "Invoice email" and why. A warning appears on WooCommerce screens if a store setting would turn card renewals into invoices.
 * Per product: turn subscriptions on, choose the frequencies (weekly to yearly), a discount and an optional free trial.
 * A "Subscriptions" view on the Orders screen, and a Subscription box on each order to pause, resume, cancel or change the next date.
 * Failed card payments are retried after 1, 3 and 5 days (you can change this). After the last try the subscription is on hold ("payment failed") and the customer gets a pay link. Nothing is charged again until they pay.
@@ -59,6 +61,10 @@ No tracking, no upsells and no remote requests from this plugin. Subscription de
 Cards through the official WooCommerce Stripe plugin, with its "saved cards" setting on. Every other payment method renews manually: the customer gets an invoice email with a pay link.
 
 One-off Stripe methods such as Klarna, Afterpay or iDEAL can't be charged again, so they aren't offered at checkout when the cart has a subscription.
+
+= How can I check that renewals will charge cards? =
+
+Open WooCommerce → Settings → Subscriptions. The "Ready to renew" checklist at the top checks, on your own site, that the Stripe plugin is active and up to date, card payments and saved cards are on, the hourly renewal check is running, and a product offers subscriptions. If something would turn card renewals into invoice emails, its line says "Needs attention" with a "Fix it" link, and a warning shows on WooCommerce screens. Each subscription's Subscription box also has a Payment line saying whether it will be charged automatically or sent an invoice, and why. Nothing is sent to Stripe or anywhere else to make these checks.
 
 = Does each renewal charge the same price, and what about shipping? =
 
@@ -120,6 +126,7 @@ To remove the plugin's data as well, first turn on "Delete all plugin data when 
 
 = 1.0.0 =
 * First public release: subscribe and save on products, renewals as normal WooCommerce orders, automatic Stripe card renewals, retries and payment-failed handling, customer self-service in My Account, emails, admin tools and look settings.
+* A "Ready to renew" setup checklist, a Payment line in the Subscription box, a warning when a store setting would turn card renewals into invoices, and an order note on any renewal invoiced instead of charged.
 
 == Upgrade Notice ==
 

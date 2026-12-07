@@ -95,10 +95,10 @@ It returns a reason code. `''` means it would be charged automatically. It mirro
 1. The first order's method isn't Stripe → `not_stripe`.
 2. The plugin is missing or too old (or `WC_Stripe_Order_Helper` is missing) → `stripe_plugin`.
 3. The subscription's own gateway is not registered, or lacks the renewal methods → `gateway_missing` ("The Stripe payment method this subscription used is no longer available.").
-4. That gateway's saved cards are off → `saved_cards`.
-5. The method is not reusable and no saved method is on the order → `one_off`.
+4. The method is not reusable and no saved method is on the order → `one_off` (before saved cards, so a Klarna subscription is never blamed on a store setting).
+5. That gateway's saved cards are off → `saved_cards`.
 
-These are the same checks `available()` and `reusable()` make, in the same order. Store-wide codes are `stripe_plugin`, `gateway_missing` and `saved_cards`.
+These are the same checks `available()` and `reusable()` make, so the code is `''` exactly when the payer charges automatically. Store-wide codes are `stripe_plugin`, `gateway_missing` and `saved_cards`.
 
 **Truth rule.** The box decides "card vs invoice" from `Runner::payer( $sub ) instanceof AutoPayer`, which is the real decision, and uses `renewal_reason()` only for the explanation. If the payer is manual but the reason is `''` (another plugin changed the `ashbsb_payer` filter), the reason reads "Another plugin chose invoice payments."
 
