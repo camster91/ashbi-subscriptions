@@ -1,14 +1,18 @@
 name: Deploy to WordPress.org
-# Publishes a GitHub release to the WordPress.org plugin directory over SVN.
+# Publishes a released version to the WordPress.org plugin directory over SVN.
+# Runs only when Cameron starts it by hand (Actions > Deploy to WordPress.org >
+# Run workflow), naming the release tag and turning dry run off. Publishing a
+# GitHub release does not start it: this repository is private, and on the
+# current GitHub plan an environment can't require an approver here.
 # Needs directory approval first, then two repository secrets (SVN_USERNAME,
-# SVN_PASSWORD) and a "wordpress-org" environment with Cameron as required
-# reviewer, so every publish waits for his approval.
-# Run it by hand with dry-run on to check the package without committing.
+# SVN_PASSWORD).
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
+      tag:
+        description: 'Release tag to publish, e.g. v1.0.0'
+        type: string
+        required: true
       dry-run:
         description: 'Build and check only; do not commit to SVN'
         type: boolean
@@ -26,9 +30,12 @@ jobs:
       run:
         shell: bash
     env:
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run || false }}
+      DRY_RUN: ${{ inputs.dry-run }}
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
@@ -40,8 +47,8 @@ jobs:
         run: |
           VERSION=$(bash scripts/package.sh | sed -n 's/.*ashbi-subscriptions-\(.*\)\.zip$/\1/p')
           bash scripts/check-package.sh
-          if [ "${{ github.event_name }}" = "release" ] && [ "${GITHUB_REF_NAME#v}" != "$VERSION" ]; then
-            echo "Tag ${GITHUB_REF_NAME} does not match plugin version ${VERSION}"; exit 1
+          if [ "${TAG#v}" != "$VERSION" ]; then
+            echo "Tag ${TAG} does not match plugin version ${VERSION}"; exit 1
           fi
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
           rm -rf release && mkdir release && unzip -q "dist/ashbi-subscriptions-${VERSION}.zip" -d release
@@ -57,10 +64,10 @@ jobs:
           BUILD_DIR: release/ashbi-subscriptions
           ASSETS_DIR: .wordpress-org
       - name: Attach the package to the GitHub release
-        if: github.event_name == 'release'
+        if: env.DRY_RUN != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${GITHUB_REF_NAME}" "dist/ashbi-subscriptions-${VERSION}.zip" dist/SHA256SUMS --clobber
+        run: gh release upload "${TAG}" "dist/ashbi-subscriptions-${VERSION}.zip" dist/SHA256SUMS --clobber
       - uses: actions/upload-artifact@v4
         if: always()
         with:
