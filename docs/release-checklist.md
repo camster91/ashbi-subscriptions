@@ -39,7 +39,7 @@ On a staging store with Stripe **test** keys, using the release ZIP (not the rep
 
 - [ ] Git tag `vx.y.z` on the release commit; GitHub release created with the ZIP and `SHA256SUMS` attached, and the changelog.
 - [ ] First version only: Cameron uploads the ZIP at https://wordpress.org/plugins/developers/add/ and answers the reviewer on the submission email thread.
-- [ ] After directory approval: Cameron adds `SVN_USERNAME` and `SVN_PASSWORD` secrets and a `wordpress-org` environment with himself as required reviewer. Publishing a GitHub release then runs **Deploy to WordPress.org**; approve it when asked.
+- [ ] After directory approval: Cameron adds `SVN_USERNAME` and `SVN_PASSWORD` secrets. Publishing a GitHub release does not upload anything: to publish, Cameron runs **Deploy to WordPress.org** by hand (Actions → Run workflow) with the release tag, first with dry run on to check the package, then with dry run off.
 - [ ] After publication: the plugin page shows the right version, banner, icon and screenshots.
 
 ## 7. After release
