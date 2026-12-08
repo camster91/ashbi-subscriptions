@@ -1,5 +1,5 @@
 /*!
- * Ashbi UI kit: admin Studio (1.0.0)
+ * Ashbi UI kit: admin Studio (1.0.1)
  * Same header, cards, buttons and builder on every Ashbi plugin screen.
  * Scoped to .ashbsb-studio so it never touches other admin pages.
  */
@@ -229,6 +229,8 @@
 	overflow: auto;
 	padding: 28px;
 	transition: background 0.2s, color 0.2s;
+	/* The kit's column steps follow the preview width (tablet, phone). */
+	container-type: inline-size;
 }
 
 .ashbsb-studio__host.is-dark {
