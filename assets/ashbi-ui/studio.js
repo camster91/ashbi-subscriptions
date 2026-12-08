@@ -1,5 +1,5 @@
 /*!
- * Ashbi UI kit: Studio builder (1.0.0)
+ * Ashbi UI kit: Studio builder (1.0.1)
  * Turns a small field list into live controls, a shortcode that writes
  * itself, and a preview rendered by the plugin's own shortcode.
  *
@@ -146,7 +146,7 @@
 				}
 				// Server-rendered by the plugin's own escaped shortcode output.
 				self.host.innerHTML = json.data.html;
-				self.status.textContent = '';
+				self.status.textContent = self.i18n.updated || 'Preview updated.';
 			})
 			.catch(function () {
 				if (ticket === self.request) {
@@ -292,7 +292,9 @@
 	Studio.prototype.render = function () {
 		var self = this;
 		var t = this.i18n;
-		this.host = el('div', { class: 'ashbsb-studio__host', 'data-device': 'desktop', 'aria-live': 'polite' });
+		// Not a live region: the status line below says the preview changed,
+		// rather than screen readers re-reading the whole preview.
+		this.host = el('div', { class: 'ashbsb-studio__host', 'data-device': 'desktop' });
 		this.status = el('p', { class: 'ashbsb-studio__live', role: 'status' });
 		this.codeNode = el('code', { class: 'ashbsb-studio__code' });
 		var copyButton = el('button', {
