@@ -25,6 +25,7 @@ define( 'ASHBSB_FILE', __FILE__ );
 define( 'ASHBSB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ASHBSB_URL', plugin_dir_url( __FILE__ ) );
 
+require_once ASHBSB_DIR . 'assets/ashbi-ui/looks.php';
 require_once ASHBSB_DIR . 'src/Autoloader.php';
 \Ashbi\Subscriptions\Autoloader::register( ASHBSB_DIR . 'src' );
 

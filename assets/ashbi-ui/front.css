@@ -1,5 +1,5 @@
 /*!
- * Ashbi UI kit: front end (1.0.1)
+ * Ashbi UI kit: front end (1.1.0)
  * Shared look for every free Ashbi plugin. Built for one plugin with the
  * "ashbsb" prefix, so two Ashbi plugins on one site never clash.
  *
@@ -24,6 +24,7 @@
 	/* The text colour always contrasts with what is behind it. */
 	--ashbsb-focus: currentColor;
 	--ashbsb-card-bg: transparent;
+	--ashbsb-card-image: none;
 	--ashbsb-card-ink: inherit;
 	--ashbsb-card-border: 1px solid var(--ashbsb-border);
 	--ashbsb-card-radius: var(--ashbsb-radius);
@@ -68,6 +69,43 @@
 	--ashbsb-card-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 30px rgb(0 0 0 / 0.08);
 }
 
+/* Glow: the "AI product" look. A soft accent light around each card. */
+:where(.ashbsb-ui[data-ashbsb-look="glow"]) {
+	--ashbsb-card-bg: Canvas;
+	/* The card is Canvas-based, so its text follows Canvas, not a dark page's light text. */
+	--ashbsb-card-ink: CanvasText;
+	--ashbsb-card-border: 1px solid color-mix(in srgb, var(--ashbsb-accent) 35%, transparent);
+	--ashbsb-card-radius: 16px;
+	--ashbsb-card-shadow: 0 0 0 1px color-mix(in srgb, var(--ashbsb-accent) 12%, transparent), 0 18px 50px -18px color-mix(in srgb, var(--ashbsb-accent) 55%, transparent);
+	--ashbsb-pill-border: 1px solid color-mix(in srgb, var(--ashbsb-accent) 35%, transparent);
+}
+
+/* Brutal: thick ink outlines, a hard offset shadow, flat tinted fills. */
+:where(.ashbsb-ui[data-ashbsb-look="brutal"]) {
+	--ashbsb-card-bg: color-mix(in srgb, var(--ashbsb-accent) 14%, Canvas);
+	/* The card is Canvas-based, so its text follows Canvas, not a dark page's light text. */
+	--ashbsb-card-ink: CanvasText;
+	--ashbsb-card-border: 2px solid currentColor;
+	--ashbsb-card-radius: 0;
+	--ashbsb-card-shadow: 4px 4px 0 currentColor;
+	--ashbsb-pill: 0;
+	--ashbsb-pill-bg: Canvas;
+	--ashbsb-pill-border: 2px solid currentColor;
+}
+
+/* Aura: soft pastel accent light behind airy, round cards. */
+:where(.ashbsb-ui[data-ashbsb-look="aura"]) {
+	--ashbsb-card-bg: color-mix(in srgb, var(--ashbsb-accent) 8%, Canvas);
+	/* The card is Canvas-based, so its text follows Canvas, not a dark page's light text. */
+	--ashbsb-card-ink: CanvasText;
+	--ashbsb-card-image: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--ashbsb-accent) 16%, Canvas), color-mix(in srgb, var(--ashbsb-accent) 5%, Canvas) 70%);
+	--ashbsb-card-border: 0;
+	--ashbsb-card-radius: 24px;
+	--ashbsb-card-shadow: 0 12px 40px -16px color-mix(in srgb, var(--ashbsb-accent) 35%, transparent);
+	--ashbsb-pill-bg: color-mix(in srgb, var(--ashbsb-accent) 8%, Canvas);
+	--ashbsb-pill-border: 1px solid transparent;
+}
+
 /* ---- Theme: light inherits the page; dark and auto paint their own ---- */
 :where(.ashbsb-ui[data-ashbsb-theme="dark"]) {
 	color-scheme: dark;
@@ -90,6 +128,23 @@
 	--ashbsb-card-bg: var(--ashbsb-accent);
 }
 
+:where(.ashbsb-ui[data-ashbsb-theme="dark"][data-ashbsb-look="glow"]) {
+	--ashbsb-card-bg: color-mix(in srgb, Canvas 8%, #0e0f14);
+	--ashbsb-card-border: 1px solid color-mix(in srgb, var(--ashbsb-accent) 45%, transparent);
+	--ashbsb-card-shadow: 0 0 0 1px color-mix(in srgb, var(--ashbsb-accent) 20%, transparent), 0 18px 60px -12px color-mix(in srgb, var(--ashbsb-accent) 65%, transparent);
+}
+
+:where(.ashbsb-ui[data-ashbsb-theme="dark"][data-ashbsb-look="brutal"]) {
+	--ashbsb-card-bg: color-mix(in srgb, var(--ashbsb-accent) 22%, Canvas);
+}
+
+:where(.ashbsb-ui[data-ashbsb-theme="dark"][data-ashbsb-look="aura"]) {
+	--ashbsb-card-bg: color-mix(in srgb, var(--ashbsb-accent) 14%, #14151b);
+	--ashbsb-card-image: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--ashbsb-accent) 22%, #14151b), #14151b 70%);
+	--ashbsb-card-shadow: 0 12px 40px -16px rgb(0 0 0 / 0.6);
+	--ashbsb-pill-bg: color-mix(in srgb, var(--ashbsb-accent) 14%, #14151b);
+}
+
 /* Auto on a dark system: the same cards as Dark, look by look. */
 @media (prefers-color-scheme: dark) {
 	:where(.ashbsb-ui[data-ashbsb-theme="auto"]) {
@@ -109,6 +164,23 @@
 
 	:where(.ashbsb-ui[data-ashbsb-theme="auto"][data-ashbsb-look="bold"]) {
 		--ashbsb-card-bg: var(--ashbsb-accent);
+	}
+
+	:where(.ashbsb-ui[data-ashbsb-theme="auto"][data-ashbsb-look="glow"]) {
+		--ashbsb-card-bg: color-mix(in srgb, Canvas 8%, #0e0f14);
+		--ashbsb-card-border: 1px solid color-mix(in srgb, var(--ashbsb-accent) 45%, transparent);
+		--ashbsb-card-shadow: 0 0 0 1px color-mix(in srgb, var(--ashbsb-accent) 20%, transparent), 0 18px 60px -12px color-mix(in srgb, var(--ashbsb-accent) 65%, transparent);
+	}
+
+	:where(.ashbsb-ui[data-ashbsb-theme="auto"][data-ashbsb-look="brutal"]) {
+		--ashbsb-card-bg: color-mix(in srgb, var(--ashbsb-accent) 22%, Canvas);
+	}
+
+	:where(.ashbsb-ui[data-ashbsb-theme="auto"][data-ashbsb-look="aura"]) {
+		--ashbsb-card-bg: color-mix(in srgb, var(--ashbsb-accent) 14%, #14151b);
+		--ashbsb-card-image: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--ashbsb-accent) 22%, #14151b), #14151b 70%);
+		--ashbsb-card-shadow: 0 12px 40px -16px rgb(0 0 0 / 0.6);
+		--ashbsb-pill-bg: color-mix(in srgb, var(--ashbsb-accent) 14%, #14151b);
 	}
 }
 
@@ -222,6 +294,7 @@
 /* ---- Components -------------------------------------------------------- */
 :where(.ashbsb-card) {
 	background: var(--ashbsb-card-bg);
+	background-image: var(--ashbsb-card-image);
 	border: var(--ashbsb-card-border);
 	border-radius: var(--ashbsb-card-radius);
 	box-shadow: var(--ashbsb-card-shadow);
@@ -313,6 +386,28 @@
 	font-weight: 600;
 }
 
+/* Glow: the chosen pill glows in the accent. */
+:where(.ashbsb-ui[data-ashbsb-look="glow"]) :where(.ashbsb-pill[aria-pressed="true"], .ashbsb-pill.is-active) {
+	box-shadow: 0 0 18px -4px color-mix(in srgb, var(--ashbsb-accent) 70%, transparent);
+}
+
+/* Brutal: pills carry the hard shadow and lift a little on hover and focus. */
+:where(.ashbsb-ui[data-ashbsb-look="brutal"]) :where(.ashbsb-pill) {
+	box-shadow: 2px 2px 0 currentColor;
+	transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+:where(.ashbsb-ui[data-ashbsb-look="brutal"]) :where(.ashbsb-pill:hover, .ashbsb-pill:focus-visible) {
+	box-shadow: 4px 4px 0 currentColor;
+	transform: translate(-2px, -2px);
+}
+
+:where(.ashbsb-ui[data-ashbsb-look="brutal"]) :where(.ashbsb-pill[aria-pressed="true"], .ashbsb-pill.is-active) {
+	/* Page ink, not the text colour: on the accent fill that is the accent ink, which can vanish on the page. */
+	border-color: CanvasText;
+	box-shadow: 2px 2px 0 CanvasText;
+}
+
 :where(.ashbsb-button) {
 	align-items: center;
 	background: var(--ashbsb-accent);
@@ -372,6 +467,28 @@
 	margin-block-end: 4px;
 }
 
+/* ---- Corners: overrides the look's corners. Must stay after every look rule. */
+:where(.ashbsb-ui[data-ashbsb-corners="sharp"]) {
+	--ashbsb-card-radius: 0;
+	--ashbsb-radius: 0px;
+	--ashbsb-radius-lg: 0;
+	--ashbsb-pill: 0;
+}
+
+:where(.ashbsb-ui[data-ashbsb-corners="soft"]) {
+	--ashbsb-card-radius: 8px;
+	--ashbsb-radius: 8px;
+	--ashbsb-radius-lg: 8px;
+	--ashbsb-pill: 8px;
+}
+
+:where(.ashbsb-ui[data-ashbsb-corners="round"]) {
+	--ashbsb-card-radius: 24px;
+	--ashbsb-radius: 16px;
+	--ashbsb-radius-lg: 24px;
+	--ashbsb-pill: 999px;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	:where(.ashbsb-ui) *,
 	:where(.ashbsb-ui) *::before,
@@ -380,10 +497,19 @@
 		scroll-behavior: auto !important;
 		transition-duration: 0.01ms !important;
 	}
+
+	:where(.ashbsb-ui[data-ashbsb-look="brutal"]) :where(.ashbsb-pill:hover, .ashbsb-pill:focus-visible) {
+		transform: none;
+	}
 }
 
 @media (forced-colors: active) {
 	:where(.ashbsb-card, .ashbsb-pill, .ashbsb-button) {
 		border: 1px solid CanvasText;
+	}
+
+	:where(.ashbsb-ui[data-ashbsb-look="glow"], .ashbsb-ui[data-ashbsb-look="brutal"], .ashbsb-ui[data-ashbsb-look="aura"]) :where(.ashbsb-card, .ashbsb-pill, .ashbsb-button) {
+		background-image: none;
+		box-shadow: none;
 	}
 }

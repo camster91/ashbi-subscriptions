@@ -46,6 +46,8 @@ final class LooksTest extends TestCase {
 	}
 
 	public function test_inline_css_prints_the_accent_ink(): void {
+		self::assertSame( '', Looks::inline_css(), 'the default accent adds nothing (the kit already sets white ink)' );
+		$GLOBALS['ashbsb_test_options'][ Looks::ACCENT ] = '#1a7f37';
 		self::assertStringContainsString( '--ashbsb-accent-ink:#ffffff', Looks::inline_css() );
 		$GLOBALS['ashbsb_test_options'][ Looks::ACCENT ] = '#ffd400';
 		self::assertStringContainsString( '--ashbsb-accent:#ffd400', Looks::inline_css() );
