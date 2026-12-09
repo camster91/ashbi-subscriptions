@@ -66,10 +66,16 @@
 	color: var(--ashbsb-accent-ink, #fff);
 }
 
-:where(.ashbsb-pill) input:focus-visible + span,
 :where(.ashbsb-buybox__option) input:focus-visible {
 	outline: 2px solid var(--ashbsb-focus, #2457ff);
 	outline-offset: 2px;
+}
+
+/* The pill's ring sits inside it, in the pill's own text colour, so it reads on the accent fill
+   (black ink on a light accent) and on any page or card behind it. */
+:where(.ashbsb-pill) input:focus-visible + span {
+	outline: 2px solid currentColor;
+	outline-offset: -5px;
 }
 
 :where(.ashbsb-buybox__note) {
@@ -103,4 +109,10 @@
 .ashbsb-ui[data-ashbsb-look="brutal"] .ashbsb-buybox__option:has(input:checked) {
 	border-color: currentColor;
 	box-shadow: 3px 3px 0 currentColor;
+}
+
+/* A light accent sits close to the pill colour, so the chosen pill is also bolder with an inner ring. */
+.ashbsb-ui:is([data-ashbsb-look="glow"], [data-ashbsb-look="brutal"], [data-ashbsb-look="aura"]) .ashbsb-pill input:checked + span {
+	font-weight: 600;
+	box-shadow: inset 0 0 0 2px currentColor;
 }

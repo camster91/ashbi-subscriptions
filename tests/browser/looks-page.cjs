@@ -97,6 +97,23 @@ function page(list) {
 		+ body + '</main></body></html>';
 }
 
+function parse(c) {
+	const m = c.match(/rgba?\(([^)]+)\)/);
+	if (m) {
+		const [r, g, b, a = 1] = m[1].split(',').map(Number);
+		return { r, g, b, a };
+	}
+	const n = c.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)/);
+	return n ? { r: n[1] * 255, g: n[2] * 255, b: n[3] * 255, a: n[4] === undefined ? 1 : Number(n[4]) } : { r: 0, g: 0, b: 0, a: 0 };
+}
+function luminance({ r, g, b }) {
+	return [r, g, b].map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+}
+function contrast(x, y) {
+	const [hi, lo] = [luminance(x), luminance(y)].sort((m, n) => n - m);
+	return (hi + 0.05) / (lo + 0.05);
+}
+
 async function styles(p, sel) {
 	return p.$eval(sel, (e) => {
 		const s = getComputedStyle(e);
@@ -158,11 +175,42 @@ async function oldLookStyles(p) {
 					}
 				}
 			}
+			for (const c of cases()) {
+				// The chosen frequency, focused from the keyboard: the ring must read against the pill's own fill.
+				const radio = p.locator(`[data-case="${c.id}"] .ashbsb-pill input:checked`);
+				await radio.evaluate((el) => el.focus({ focusVisible: true }));
+				const f = await radio.evaluate((el) => {
+					const s = getComputedStyle(el.nextElementSibling);
+					return { style: s.outlineStyle, color: s.outlineColor, offset: parseFloat(s.outlineOffset), bg: s.backgroundColor, weight: s.fontWeight, shadow: s.boxShadow };
+				});
+				if (f.style === 'none' || f.offset >= 0) {
+					failures.push(`[${scheme} system] ${c.id}: the focused chosen pill's ring must sit inside the pill (${JSON.stringify(f)})`);
+				} else if (contrast(parse(f.color), parse(f.bg)) < 3) {
+					failures.push(`[${scheme} system] ${c.id}: focus ring on the chosen pill is under 3:1 (${JSON.stringify(f)})`);
+				}
+				// On the new looks the chosen pill is marked by more than colour (a light accent is close to the pill).
+				if (['glow', 'brutal', 'aura'].includes(c.look) && f.shadow === 'none' && Number(f.weight) < 600) {
+					failures.push(`[${scheme} system] ${c.id}: the chosen pill needs a cue besides colour (${JSON.stringify(f)})`);
+				}
+			}
 			await p.addScriptTag({ path: axePath });
 			for (const c of cases()) {
 				const v = await p.evaluate(async (id) => {
-					const r = await window.axe.run({ include: [[`[data-case="${id}"]`]] }, { runOnly: ['color-contrast', 'label', 'button-name', 'select-name'] });
-					return r.violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target.join(' ') + ' ' + (n.any[0] ? n.any[0].message : '')).join(' | ')}`);
+					const opts = { runOnly: ['color-contrast', 'label', 'button-name', 'select-name'] };
+					const ctx = { include: [[`[data-case="${id}"]`]] };
+					const out = [];
+					const r = await window.axe.run(ctx, opts);
+					r.violations.forEach((x) => out.push(`${x.id}: ${x.nodes.map((n) => n.target.join(' ') + ' ' + (n.any[0] ? n.any[0].message : '')).join(' | ')}`));
+					if (r.incomplete.some((x) => x.id === 'color-contrast')) {
+						// Aura paints a gradient axe cannot read: check again on the card's solid colour (the gradient's midpoint).
+						const uis = document.querySelectorAll(`[data-case="${id}"] .ashbsb-ui`);
+						uis.forEach((u) => u.style.setProperty('--ashbsb-card-image', 'none'));
+						const again = await window.axe.run(ctx, { runOnly: ['color-contrast'] });
+						uis.forEach((u) => u.style.removeProperty('--ashbsb-card-image'));
+						again.violations.forEach((x) => out.push(`${x.id} (solid card): ${x.nodes.map((n) => n.target.join(' ')).join(' | ')}`));
+						again.incomplete.filter((x) => x.id === 'color-contrast').forEach((x) => out.push(`color-contrast not checked: ${x.nodes.map((n) => n.target.join(' ') + ' ' + (n.any[0] ? n.any[0].message : '')).join(' | ')}`));
+					}
+					return out;
 				}, c.id);
 				v.forEach((line) => failures.push(`[${scheme} system] ${c.id}: ${line}`));
 			}
