@@ -31,3 +31,14 @@
 .ashbsb-account .ashbsb-past-due .ashbsb-button {
 	margin-left: 0.75rem;
 }
+
+/* Glow, Brutal and Aura: the subscription sits on the kit's card. */
+.ashbsb-ui:is([data-ashbsb-look="glow"], [data-ashbsb-look="brutal"], [data-ashbsb-look="aura"]).ashbsb-account .ashbsb-subscription {
+	padding: var(--ashbsb-card-pad, 1rem);
+	background: var(--ashbsb-card-bg, transparent);
+	background-image: var(--ashbsb-card-image, none);
+	border: var(--ashbsb-card-border, 0);
+	border-radius: var(--ashbsb-card-radius, 12px);
+	box-shadow: var(--ashbsb-card-shadow, none);
+	color: var(--ashbsb-card-ink, inherit);
+}

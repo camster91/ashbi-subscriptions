@@ -77,3 +77,30 @@
 	font-size: 0.9em;
 	color: var(--ashbsb-muted, inherit);
 }
+
+/* Glow, Brutal and Aura: the buy box sits on the kit's card, and each choice on a pill-style tile.
+   The four older looks keep the plain box above (tests/browser/old-looks-baseline.json). */
+.ashbsb-ui:is([data-ashbsb-look="glow"], [data-ashbsb-look="brutal"], [data-ashbsb-look="aura"]).ashbsb-buybox {
+	padding: var(--ashbsb-card-pad, 1rem);
+	background: var(--ashbsb-card-bg, transparent);
+	background-image: var(--ashbsb-card-image, none);
+	border: var(--ashbsb-card-border, 0);
+	border-radius: var(--ashbsb-card-radius, 12px);
+	box-shadow: var(--ashbsb-card-shadow, none);
+	color: var(--ashbsb-card-ink, inherit);
+}
+
+.ashbsb-ui:is([data-ashbsb-look="glow"], [data-ashbsb-look="brutal"], [data-ashbsb-look="aura"]) .ashbsb-buybox__option {
+	background: var(--ashbsb-pill-bg, transparent);
+	border: var(--ashbsb-pill-border, 1px solid var(--ashbsb-border, rgba(25, 34, 56, 0.16)));
+}
+
+.ashbsb-ui:is([data-ashbsb-look="glow"], [data-ashbsb-look="brutal"], [data-ashbsb-look="aura"]) .ashbsb-buybox__option:has(input:checked) {
+	border-color: var(--ashbsb-accent, #2457ff);
+	box-shadow: 0 0 0 1px var(--ashbsb-accent, #2457ff);
+}
+
+.ashbsb-ui[data-ashbsb-look="brutal"] .ashbsb-buybox__option:has(input:checked) {
+	border-color: currentColor;
+	box-shadow: 3px 3px 0 currentColor;
+}

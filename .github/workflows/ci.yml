@@ -92,6 +92,20 @@ jobs:
         with:
           build-dir: build/ashbi-subscriptions
 
+  looks-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Playwright and axe-core
+        run: |
+          npm i --no-save playwright axe-core
+          npx playwright install --with-deps chromium
+      - name: Every look on the buy box and account page
+        run: node tests/browser/looks-page.cjs
+
   names:
     runs-on: ubuntu-latest
     steps:

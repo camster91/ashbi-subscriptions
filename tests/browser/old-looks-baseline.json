@@ -1,0 +1,114 @@
+{
+	"minimal-light": {
+		"box": {
+			"background": "rgba(0, 0, 0, 0)",
+			"border": "0px none rgb(31, 41, 55)",
+			"radius": "0px",
+			"shadow": "none"
+		},
+		"option": {
+			"background": "color(srgb 0.121569 0.160784 0.215686 / 0.04)",
+			"border": "1px solid color(srgb 0.121569 0.160784 0.215686 / 0.14)",
+			"radius": "12px",
+			"shadow": "none"
+		}
+	},
+	"minimal-dark": {
+		"box": {
+			"background": "rgba(0, 0, 0, 0)",
+			"border": "0px none rgb(236, 238, 242)",
+			"radius": "0px",
+			"shadow": "none"
+		},
+		"option": {
+			"background": "color(srgb 0.92549 0.933333 0.94902 / 0.04)",
+			"border": "1px solid color(srgb 0.92549 0.933333 0.94902 / 0.14)",
+			"radius": "12px",
+			"shadow": "none"
+		}
+	},
+	"editorial-light": {
+		"box": {
+			"background": "rgba(0, 0, 0, 0)",
+			"border": "0px none rgb(31, 41, 55)",
+			"radius": "0px",
+			"shadow": "none"
+		},
+		"option": {
+			"background": "color(srgb 0.121569 0.160784 0.215686 / 0.04)",
+			"border": "1px solid color(srgb 0.121569 0.160784 0.215686 / 0.14)",
+			"radius": "12px",
+			"shadow": "none"
+		}
+	},
+	"editorial-dark": {
+		"box": {
+			"background": "rgba(0, 0, 0, 0)",
+			"border": "0px none rgb(236, 238, 242)",
+			"radius": "0px",
+			"shadow": "none"
+		},
+		"option": {
+			"background": "color(srgb 0.92549 0.933333 0.94902 / 0.04)",
+			"border": "1px solid color(srgb 0.92549 0.933333 0.94902 / 0.14)",
+			"radius": "12px",
+			"shadow": "none"
+		}
+	},
+	"bold-light": {
+		"box": {
+			"background": "rgba(0, 0, 0, 0)",
+			"border": "0px none rgb(31, 41, 55)",
+			"radius": "0px",
+			"shadow": "none"
+		},
+		"option": {
+			"background": "color(srgb 0.121569 0.160784 0.215686 / 0.04)",
+			"border": "1px solid color(srgb 0.121569 0.160784 0.215686 / 0.14)",
+			"radius": "12px",
+			"shadow": "none"
+		}
+	},
+	"bold-dark": {
+		"box": {
+			"background": "rgba(0, 0, 0, 0)",
+			"border": "0px none rgb(236, 238, 242)",
+			"radius": "0px",
+			"shadow": "none"
+		},
+		"option": {
+			"background": "color(srgb 0.92549 0.933333 0.94902 / 0.04)",
+			"border": "1px solid color(srgb 0.92549 0.933333 0.94902 / 0.14)",
+			"radius": "12px",
+			"shadow": "none"
+		}
+	},
+	"glass-light": {
+		"box": {
+			"background": "rgba(0, 0, 0, 0)",
+			"border": "0px none rgb(31, 41, 55)",
+			"radius": "0px",
+			"shadow": "none"
+		},
+		"option": {
+			"background": "color(srgb 0.121569 0.160784 0.215686 / 0.04)",
+			"border": "1px solid color(srgb 0.121569 0.160784 0.215686 / 0.14)",
+			"radius": "12px",
+			"shadow": "none"
+		}
+	},
+	"glass-dark": {
+		"box": {
+			"background": "rgba(0, 0, 0, 0)",
+			"border": "0px none rgb(236, 238, 242)",
+			"radius": "0px",
+			"shadow": "none"
+		},
+		"option": {
+			"background": "color(srgb 0.92549 0.933333 0.94902 / 0.04)",
+			"border": "1px solid color(srgb 0.92549 0.933333 0.94902 / 0.14)",
+			"radius": "12px",
+			"shadow": "none"
+		}
+	}
+}
