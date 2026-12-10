@@ -18,9 +18,9 @@ final class Looks {
 
 	public const LOOK   = 'ashbsb_look';
 	public const THEME  = 'ashbsb_theme';
-	public const ACCENT = 'ashbsb_accent';
+	public const ACCENT  = 'ashbsb_accent';
+	public const CORNERS = 'ashbsb_corners';
 
-	public const LOOKS          = array( 'minimal', 'editorial', 'bold', 'glass' );
 	public const THEMES         = array( 'light', 'dark', 'auto' );
 	public const DEFAULT_ACCENT = '#2457ff';
 
@@ -46,12 +46,52 @@ final class Looks {
 	}
 
 	/**
-	 * A look name, or minimal.
+	 * The chosen corners: '' keeps the look's own.
+	 */
+	public static function corners(): string {
+		return self::clean_corners( get_option( self::CORNERS, '' ) );
+	}
+
+	/**
+	 * A look from the shared kit list (assets/ashbi-ui/looks.php), or minimal.
 	 *
 	 * @param mixed $value Value.
 	 */
 	public static function clean_look( $value ): string {
-		return is_string( $value ) && in_array( $value, self::LOOKS, true ) ? $value : 'minimal';
+		return ashbsb_kit_sanitize_look( $value, 'minimal' );
+	}
+
+	/**
+	 * Corners from the shared kit list, or '' (the look's own).
+	 *
+	 * @param mixed $value Value.
+	 */
+	public static function clean_corners( $value ): string {
+		return ashbsb_kit_sanitize_corners( $value );
+	}
+
+	/**
+	 * Black or white, whichever reads better on the accent (WCAG contrast). Anything that is not a
+	 * #rgb or #rrggbb colour gets white.
+	 *
+	 * @param string $hex Accent colour.
+	 */
+	public static function accent_ink( string $hex ): string {
+		$hex = ltrim( $hex, '#' );
+		if ( 3 === strlen( $hex ) ) {
+			$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+		}
+		if ( 6 !== strlen( $hex ) || ! ctype_xdigit( $hex ) ) {
+			return '#ffffff';
+		}
+		$lum = 0.0;
+		foreach ( array( 0.2126, 0.7152, 0.0722 ) as $i => $weight ) {
+			$c    = hexdec( substr( $hex, $i * 2, 2 ) ) / 255;
+			$c    = $c <= 0.04045 ? $c / 12.92 : ( ( $c + 0.055 ) / 1.055 ) ** 2.4;
+			$lum += $weight * $c;
+		}
+		// White contrast (1.05 / (L + .05)) beats black ((L + .05) / .05) below L ≈ 0.179.
+		return ( 1.05 / ( $lum + 0.05 ) ) >= ( ( $lum + 0.05 ) / 0.05 ) ? '#ffffff' : '#000000';
 	}
 
 	/**
@@ -88,16 +128,19 @@ final class Looks {
 	 * The kit's data attributes, with a leading space, escaped.
 	 */
 	public static function attributes(): string {
-		return ' data-ashbsb-look="' . esc_attr( self::look() ) . '" data-ashbsb-theme="' . esc_attr( self::theme() ) . '"';
+		$corners = self::corners();
+		return ' data-ashbsb-look="' . esc_attr( self::look() ) . '" data-ashbsb-theme="' . esc_attr( self::theme() ) . '"'
+			. ( '' !== $corners ? ' data-ashbsb-corners="' . esc_attr( $corners ) . '"' : '' );
 	}
 
 	/**
-	 * Inline CSS for a non-default accent, or ''. Set on .ashbsb-ui itself: the kit declares its default
-	 * there, and a value inherited from :root would always lose to it.
+	 * Inline CSS for a non-default accent and the ink that reads on it, or ''. Set on .ashbsb-ui itself:
+	 * the kit declares its defaults (and white ink) there, and a value inherited from :root would always
+	 * lose to it.
 	 */
 	public static function inline_css(): string {
 		$accent = self::accent();
-		return self::DEFAULT_ACCENT === $accent ? '' : '.ashbsb-ui{--ashbsb-accent:' . $accent . '}';
+		return self::DEFAULT_ACCENT === $accent ? '' : '.ashbsb-ui{--ashbsb-accent:' . $accent . ';--ashbsb-accent-ink:' . self::accent_ink( $accent ) . '}';
 	}
 
 	/**

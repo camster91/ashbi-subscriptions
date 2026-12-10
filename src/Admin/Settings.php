@@ -30,6 +30,7 @@ final class Settings {
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . self::REMINDER_DAYS, array( self::class, 'clamp_days' ) );
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . self::RETRY_DAYS, array( self::class, 'clean_retry_days' ) );
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::LOOK, array( \Ashbi\Subscriptions\Looks::class, 'clean_look' ) );
+		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::CORNERS, array( \Ashbi\Subscriptions\Looks::class, 'clean_corners' ) );
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::THEME, array( \Ashbi\Subscriptions\Looks::class, 'clean_theme' ) );
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::ACCENT, array( \Ashbi\Subscriptions\Looks::class, 'clean_accent' ) );
 	}
@@ -90,12 +91,21 @@ final class Settings {
 				'id'      => \Ashbi\Subscriptions\Looks::LOOK,
 				'type'    => 'select',
 				'default' => 'minimal',
-				'options' => array(
-					'minimal'   => __( 'Minimal', 'ashbi-subscriptions' ),
-					'editorial' => __( 'Editorial', 'ashbi-subscriptions' ),
-					'bold'      => __( 'Bold', 'ashbi-subscriptions' ),
-					'glass'     => __( 'Glass', 'ashbi-subscriptions' ),
+				'options' => array_map(
+					static function ( array $look ): string {
+						return $look['label'];
+					},
+					ashbsb_kit_looks()
 				),
+			),
+			array(
+				'title'   => __( 'Corners', 'ashbi-subscriptions' ),
+				'desc'    => __( 'Look default keeps the corners that come with the look.', 'ashbi-subscriptions' ),
+				'desc_tip' => true,
+				'id'      => \Ashbi\Subscriptions\Looks::CORNERS,
+				'type'    => 'select',
+				'default' => '',
+				'options' => ashbsb_kit_corners(),
 			),
 			array(
 				'title'   => __( 'Theme', 'ashbi-subscriptions' ),
