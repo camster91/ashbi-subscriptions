@@ -42,3 +42,11 @@
 	box-shadow: var(--ashbsb-card-shadow, none);
 	color: var(--ashbsb-card-ink, inherit);
 }
+
+/* A chosen Shadow also reaches the four older looks, which have no card of their own: give it an edge to sit on. */
+.ashbsb-ui:is([data-ashbsb-look="minimal"], [data-ashbsb-look="editorial"], [data-ashbsb-look="bold"], [data-ashbsb-look="glass"])[data-ashbsb-shadow]:not([data-ashbsb-shadow="none"]).ashbsb-account .ashbsb-subscription {
+	padding: var(--ashbsb-pad, 1rem); /* Not the card padding: Editorial has none at the sides. */
+	border: 1px solid var(--ashbsb-border, rgba(25, 34, 56, 0.16));
+	border-radius: var(--ashbsb-card-radius, 12px);
+	box-shadow: var(--ashbsb-card-shadow);
+}

@@ -10,7 +10,7 @@ if [ -n "$BAD" ]; then echo "Non-runtime files in $ZIP:"; echo "$BAD"; exit 1; f
 # UI-kit files the plugin never loads (only assets/ashbi-ui/front.css is enqueued).
 UNUSED=$(printf '%s\n' "$LIST" | grep -E '/assets/ashbi-ui/(studio\.js|admin\.css|VERSION)$' || true)
 if [ -n "$UNUSED" ]; then echo "Unused UI-kit files in $ZIP:"; echo "$UNUSED"; exit 1; fi
-for f in ashbi-subscriptions/ashbi-subscriptions.php ashbi-subscriptions/assets/ashbi-ui/looks.php ashbi-subscriptions/readme.txt ashbi-subscriptions/uninstall.php ashbi-subscriptions/LICENSE; do
+for f in ashbi-subscriptions/ashbi-subscriptions.php ashbi-subscriptions/assets/ashbi-ui/looks.php ashbi-subscriptions/assets/js/match-site.js ashbi-subscriptions/readme.txt ashbi-subscriptions/uninstall.php ashbi-subscriptions/LICENSE; do
   printf '%s\n' "$LIST" | grep -qx "$f" || { echo "Missing $f in $ZIP"; exit 1; }
 done
 echo "Package OK: $ZIP ($(printf '%s\n' "$LIST" | wc -l | tr -d ' ') entries)"

@@ -20,6 +20,8 @@ final class Looks {
 	public const THEME  = 'ashbsb_theme';
 	public const ACCENT  = 'ashbsb_accent';
 	public const CORNERS = 'ashbsb_corners';
+	public const SHADOW  = 'ashbsb_shadow';
+	public const FONT    = 'ashbsb_font';
 
 	public const THEMES         = array( 'light', 'dark', 'auto' );
 	public const DEFAULT_ACCENT = '#2457ff';
@@ -53,6 +55,20 @@ final class Looks {
 	}
 
 	/**
+	 * The chosen shadow: '' keeps the look's own.
+	 */
+	public static function shadow(): string {
+		return self::clean_shadow( get_option( self::SHADOW, '' ) );
+	}
+
+	/**
+	 * The chosen font: '' keeps the theme's.
+	 */
+	public static function font(): string {
+		return self::clean_font( get_option( self::FONT, '' ) );
+	}
+
+	/**
 	 * A look from the shared kit list (assets/ashbi-ui/looks.php), or minimal.
 	 *
 	 * @param mixed $value Value.
@@ -68,6 +84,24 @@ final class Looks {
 	 */
 	public static function clean_corners( $value ): string {
 		return ashbsb_kit_sanitize_corners( $value );
+	}
+
+	/**
+	 * A shadow from the shared kit list, or '' (the look's own).
+	 *
+	 * @param mixed $value Value.
+	 */
+	public static function clean_shadow( $value ): string {
+		return ashbsb_kit_sanitize_shadow( $value );
+	}
+
+	/**
+	 * A font from the shared kit list, or '' (the theme's).
+	 *
+	 * @param mixed $value Value.
+	 */
+	public static function clean_font( $value ): string {
+		return ashbsb_kit_sanitize_font( $value );
 	}
 
 	/**
@@ -129,8 +163,12 @@ final class Looks {
 	 */
 	public static function attributes(): string {
 		$corners = self::corners();
+		$shadow  = self::shadow();
+		$font    = self::font();
 		return ' data-ashbsb-look="' . esc_attr( self::look() ) . '" data-ashbsb-theme="' . esc_attr( self::theme() ) . '"'
-			. ( '' !== $corners ? ' data-ashbsb-corners="' . esc_attr( $corners ) . '"' : '' );
+			. ( '' !== $corners ? ' data-ashbsb-corners="' . esc_attr( $corners ) . '"' : '' )
+			. ( '' !== $shadow ? ' data-ashbsb-shadow="' . esc_attr( $shadow ) . '"' : '' )
+			. ( '' !== $font ? ' data-ashbsb-font="' . esc_attr( $font ) . '"' : '' );
 	}
 
 	/**

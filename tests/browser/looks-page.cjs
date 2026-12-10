@@ -37,8 +37,9 @@ function css(file) {
 	return fs.readFileSync(path.join(root, file), 'utf8');
 }
 
-function attrs({ look, theme, corners }) {
-	return ` data-ashbsb-look="${look}" data-ashbsb-theme="${theme}"` + (corners ? ` data-ashbsb-corners="${corners}"` : '');
+function attrs({ look, theme, corners, shadow, font }) {
+	return ` data-ashbsb-look="${look}" data-ashbsb-theme="${theme}"` + (corners ? ` data-ashbsb-corners="${corners}"` : '')
+		+ (shadow ? ` data-ashbsb-shadow="${shadow}" data-ashbsb-font="${font}"` : '');
 }
 
 function accentStyle(accent) {
@@ -79,6 +80,14 @@ function cases() {
 			}
 		}
 	}
+	// Kit 1.2.0: every Shadow and every Font on every look.
+	for (const look of LOOKS) {
+		for (const theme of ['light', 'dark']) {
+			for (const [shadow, font] of Object.entries({ none: 'serif', soft: 'grotesk', hard: 'mono' })) {
+				out.push({ id: `${look}-${theme}-blue-${shadow}`, look, theme, accent: 'blue', corners: '', shadow, font });
+			}
+		}
+	}
 	out.push({ id: 'brutal-light-blue-round', look: 'brutal', theme: 'light', accent: 'blue', corners: 'round' });
 	out.push({ id: 'aura-light-blue-sharp', look: 'aura', theme: 'light', accent: 'blue', corners: 'sharp' });
 	out.push({ id: 'minimal-light-blue-round', look: 'minimal', theme: 'light', accent: 'blue', corners: 'round' });
@@ -89,6 +98,7 @@ function page(list) {
 	const body = list.map((c, n) => `<div class="case case--${c.theme}" data-case="${c.id}">${buybox(c, n)}${account(c, n)}</div>`).join('');
 	return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Looks</title><style>'
 		+ 'body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#fff;color:#1f2937}'
+		+ 'h3,button,select{font-family:Papyrus}'
 		+ '.case{padding:20px;max-width:560px}.case--dark{background:#0f1218;color:#e5e7eb}'
 		+ '@media (prefers-color-scheme: dark){.case--auto{background:#0f1218;color:#e5e7eb}}'
 		+ '.screen-reader-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}'
@@ -175,6 +185,27 @@ async function oldLookStyles(p) {
 					}
 				}
 			}
+			for (const c of cases().filter((x) => x.shadow)) {
+				for (const sel of ['.ashbsb-buybox', '.ashbsb-subscription']) {
+					const { shadow } = await styles(p, `[data-case="${c.id}"] ${sel}`);
+					const visible = shadow !== 'none' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(shadow);
+					if (visible !== (c.shadow !== 'none') || (c.shadow === 'hard' && !/4px 4px 0px 0px/.test(shadow))) {
+						failures.push(`[${scheme} system] ${c.id} ${sel}: shadow is ${shadow}`);
+					}
+				}
+				if (c.look === 'brutal' && c.shadow !== 'hard') {
+					const option = await styles(p, `[data-case="${c.id}"] .ashbsb-buybox__option:has(input:checked)`);
+					if (option.shadow !== 'none') {
+						failures.push(`[${scheme} system] ${c.id}: Brutal's chosen option keeps its hard shadow (${option.shadow})`);
+					}
+				}
+			}
+			for (const [id, want] of [['minimal-light-blue-hard', /^ui-monospace/], ['minimal-light-blue', /^"?Papyrus/]]) {
+				const font = await p.$eval(`[data-case="${id}"] button`, (e) => getComputedStyle(e).fontFamily);
+				if (!want.test(font)) {
+					failures.push(`${id}: the button's font is ${font}`);
+				}
+			}
 			for (const c of cases()) {
 				// The chosen frequency, focused from the keyboard: the ring must read against the pill's own fill.
 				const radio = p.locator(`[data-case="${c.id}"] .ashbsb-pill input:checked`);
@@ -213,6 +244,23 @@ async function oldLookStyles(p) {
 					return out;
 				}, c.id);
 				v.forEach((line) => failures.push(`[${scheme} system] ${c.id}: ${line}`));
+			}
+			await p.close();
+		}
+		if (!capture) {
+			// Match my site: a click fills the fields, says so and submits nothing.
+			const p = await browser.newPage();
+			await p.setContent('<form id="f"><input id="ashbsb_accent" value="#2457ff"><select id="ashbsb_corners"><option value=""></option><option value="round">R</option></select>'
+				+ '<select id="ashbsb_font"><option value=""></option><option value="mono" selected>M</option></select><button type="button" id="ashbsb-match">Match</button><span id="ashbsb-match-note"></span></form>'
+				+ '<script>window.sent=0;window.changed=[];f.addEventListener("submit",function(e){e.preventDefault();sent++});f.addEventListener("change",function(e){changed.push(e.target.id)});'
+				+ 'window.ashbsbMatch={values:{ashbsb_accent:"#c0392b",ashbsb_corners:"round",ashbsb_font:"",ashbsb_gone:"x"},notice:"Filled in."};</script>');
+			await p.addScriptTag({ path: path.join(root, 'assets/js/match-site.js') });
+			await p.click('#ashbsb-match');
+			const got = await p.evaluate(() => ({ accent: document.getElementById('ashbsb_accent').value, corners: document.getElementById('ashbsb_corners').value, font: document.getElementById('ashbsb_font').value, note: document.getElementById('ashbsb-match-note').textContent, sent: window.sent, changed: window.changed }));
+			try {
+				assert.deepEqual(got, { accent: '#c0392b', corners: 'round', font: '', note: 'Filled in.', sent: 0, changed: ['ashbsb_accent', 'ashbsb_corners', 'ashbsb_font'] });
+			} catch (e) {
+				failures.push('Match my site:\n' + e.message);
 			}
 			await p.close();
 		}
