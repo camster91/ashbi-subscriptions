@@ -35,7 +35,7 @@ Ashbi Subscriptions adds a "Subscribe and save" option to your WooCommerce produ
 * Failed card payments are retried after 1, 3 and 5 days (you can change this). After the last try the subscription is on hold ("payment failed") and the customer gets a pay link. Nothing is charged again until they pay.
 * If the customer's bank asks them to approve a payment (3D Secure), they get an email with a link to approve it.
 * Emails are normal WooCommerce emails you can turn on or off and override in your theme: renewal reminder, payment failed, approve your payment, paused, cancelled.
-* Storefront look settings: seven looks (Minimal, Editorial, Bold, Glass, Glow, Brutal and Aura), corners, light/dark/auto and your accent colour.
+* Storefront look settings: seven looks (Minimal, Editorial, Bold, Glass, Glow, Brutal and Aura), corners, shadow, font, light/dark/auto and your accent colour. Match my site fills them in from your theme.
 * Works with WooCommerce's High-Performance Order Storage (HPOS) on or off.
 
 = Not included =
@@ -110,7 +110,7 @@ Yes. Copy the templates from the plugin's `templates` folder into `yourtheme/woo
 
 = Which looks can the subscribe box use? =
 
-Minimal, Editorial, Bold, Glass, Glow, Brutal and Aura, the same looks as the other Ashbi plugins. Pick one under WooCommerce → Settings → Subscriptions. Corners can be left on Look default, or set to Sharp, Soft or Round. On Glow, Brutal and Aura the subscribe box and the subscription in My Account sit on a card.
+Minimal, Editorial, Bold, Glass, Glow, Brutal and Aura, the same looks as the other Ashbi plugins. Pick one under WooCommerce → Settings → Subscriptions. Corners can be left on Look default, or set to Sharp, Soft or Round. Shadow can be None, Soft or Hard, and Font can be Serif, Grotesk or Mono (fonts already on the visitor's device, so nothing is downloaded). Match my site fills in your theme's accent, corners and light or dark setting. On Glow, Brutal and Aura the subscribe box and the subscription in My Account sit on a card.
 
 = What happens to subscriptions if I delete the plugin? =
 
@@ -131,6 +131,8 @@ To remove the plugin's data as well, first turn on "Delete all plugin data when 
 = Unreleased =
 * Three new looks from the shared Ashbi UI kit 1.1.0: Glow, Brutal and Aura. The subscribe box and the subscription page sit on the look's card.
 * New Corners setting: Look default, Sharp, Soft or Round.
+* New Shadow (None, Soft or Hard) and Font (Serif, Grotesk or Mono) settings. Unset, nothing changes.
+* New Match my site button: fills in the look settings from your theme.
 * A light accent colour (such as yellow) now gets black text on chosen buttons.
 
 = 1.0.0 =

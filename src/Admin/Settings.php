@@ -31,6 +31,9 @@ final class Settings {
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . self::RETRY_DAYS, array( self::class, 'clean_retry_days' ) );
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::LOOK, array( \Ashbi\Subscriptions\Looks::class, 'clean_look' ) );
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::CORNERS, array( \Ashbi\Subscriptions\Looks::class, 'clean_corners' ) );
+		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::SHADOW, array( \Ashbi\Subscriptions\Looks::class, 'clean_shadow' ) );
+		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::FONT, array( \Ashbi\Subscriptions\Looks::class, 'clean_font' ) );
+		add_action( 'woocommerce_admin_field_ashbsb_match', array( self::class, 'match_row' ) );
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::THEME, array( \Ashbi\Subscriptions\Looks::class, 'clean_theme' ) );
 		add_filter( 'woocommerce_admin_settings_sanitize_option_' . \Ashbi\Subscriptions\Looks::ACCENT, array( \Ashbi\Subscriptions\Looks::class, 'clean_accent' ) );
 	}
@@ -98,6 +101,7 @@ final class Settings {
 					ashbsb_kit_looks()
 				),
 			),
+			array( 'type' => 'ashbsb_match' ),
 			array(
 				'title'   => __( 'Corners', 'ashbi-subscriptions' ),
 				'desc'    => __( 'Look default keeps the corners that come with the look.', 'ashbi-subscriptions' ),
@@ -106,6 +110,24 @@ final class Settings {
 				'type'    => 'select',
 				'default' => '',
 				'options' => ashbsb_kit_corners(),
+			),
+			array(
+				'title'    => __( 'Shadow', 'ashbi-subscriptions' ),
+				'desc'     => __( 'Look default keeps the shadow that comes with the look.', 'ashbi-subscriptions' ),
+				'desc_tip' => true,
+				'id'       => \Ashbi\Subscriptions\Looks::SHADOW,
+				'type'     => 'select',
+				'default'  => '',
+				'options'  => ashbsb_kit_shadows(),
+			),
+			array(
+				'title'    => __( 'Font', 'ashbi-subscriptions' ),
+				'desc'     => __( 'Fonts already on the visitor’s device, so nothing is downloaded.', 'ashbi-subscriptions' ),
+				'desc_tip' => true,
+				'id'       => \Ashbi\Subscriptions\Looks::FONT,
+				'type'     => 'select',
+				'default'  => '',
+				'options'  => ashbsb_kit_fonts(),
 			),
 			array(
 				'title'   => __( 'Theme', 'ashbi-subscriptions' ),
@@ -158,6 +180,41 @@ final class Settings {
 	public static function output(): void {
 		echo Readiness::render(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render() escapes every value.
 		\WC_Admin_Settings::output_fields( self::fields() );
+		self::enqueue_match();
+	}
+
+	/**
+	 * Print the "Match my site" button row.
+	 */
+	public static function match_row(): void {
+		echo '<tr><th scope="row" class="titledesc"></th><td class="forminp"><button type="button" class="button" id="ashbsb-match">' . esc_html__( 'Match my site', 'ashbi-subscriptions' ) . '</button> <span id="ashbsb-match-note" role="status"></span></td></tr>';
+	}
+
+	/**
+	 * Load the button's script with what the theme gave, by field. With nothing found, a click changes nothing.
+	 */
+	private static function enqueue_match(): void {
+		$match  = ashbsb_kit_site_match();
+		$ids    = array(
+			'accent'  => \Ashbi\Subscriptions\Looks::ACCENT,
+			'corners' => \Ashbi\Subscriptions\Looks::CORNERS,
+			'theme'   => \Ashbi\Subscriptions\Looks::THEME,
+		);
+		$values = array();
+		foreach ( $ids as $key => $id ) {
+			if ( isset( $match[ $key ] ) ) {
+				$values[ $id ] = $match[ $key ];
+			}
+		}
+		if ( $values ) {
+			$values[ \Ashbi\Subscriptions\Looks::FONT ] = $match['font'];
+		}
+		$data = array(
+			'values' => (object) $values,
+			'notice' => ashbsb_kit_site_match_notice( $match, array_keys( $ids ) ),
+		);
+		wp_enqueue_script( 'ashbsb-match-site', ASHBSB_URL . 'assets/js/match-site.js', array(), ASHBSB_VERSION, true );
+		wp_add_inline_script( 'ashbsb-match-site', 'window.ashbsbMatch = ' . wp_json_encode( $data ) . ';', 'before' );
 	}
 
 	/**

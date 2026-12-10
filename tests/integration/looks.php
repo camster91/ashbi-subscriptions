@@ -16,6 +16,8 @@ $reset = static function (): void {
 	delete_option( Looks::LOOK );
 	delete_option( Looks::THEME );
 	delete_option( Looks::ACCENT );
+	delete_option( Looks::SHADOW );
+	delete_option( Looks::FONT );
 };
 $reset();
 
@@ -46,6 +48,25 @@ ashbsb_check( 0 === strpos( Looks::inline_css(), '.ashbsb-ui{--ashbsb-accent:#ff
 // Dark is labelled for dark-background stores (it sets light text, not a background).
 $ashbsb_theme_field = current( array_filter( \Ashbi\Subscriptions\Admin\Settings::fields(), static fn( $f ) => ( $f['id'] ?? '' ) === Looks::THEME ) );
 ashbsb_check( false !== stripos( $ashbsb_theme_field['options']['dark'], 'dark background' ), 'Dark option says it is for dark backgrounds' );
+
+// Kit 1.2.0: Shadow, Font and Match my site.
+update_option( Looks::SHADOW, 'hard' );
+update_option( Looks::FONT, 'mono' );
+ashbsb_check( false !== strpos( Looks::attributes(), ' data-ashbsb-shadow="hard" data-ashbsb-font="mono"' ), 'shadow and font print: ' . Looks::attributes() );
+$reset();
+if ( ! class_exists( 'WC_Admin_Settings' ) ) {
+	require_once WC_ABSPATH . 'includes/admin/class-wc-admin-settings.php';
+}
+if ( ! function_exists( 'woocommerce_admin_fields' ) ) {
+	require_once WC_ABSPATH . 'includes/admin/wc-admin-functions.php';
+}
+ob_start();
+\Ashbi\Subscriptions\Admin\Settings::output();
+$settings = (string) ob_get_clean();
+ashbsb_check( 1 === substr_count( $settings, 'id="ashbsb-match"' ) && false !== strpos( $settings, '<button type="button" class="button" id="ashbsb-match">' ), 'one Match my site button that does not submit' );
+ashbsb_check( false !== strpos( $settings, 'id="ashbsb-match-note" role="status"' ), 'Match my site announces what it did' );
+ashbsb_check( false !== strpos( $settings, 'id="ashbsb_shadow"' ) && false !== strpos( $settings, 'id="ashbsb_font"' ), 'Shadow and Font settings print' );
+ashbsb_check( wp_script_is( 'ashbsb-match-site', 'enqueued' ), 'the button script loads with the tab' );
 
 // Review Focus 2: buy box and account page carry the look.
 update_option( Looks::LOOK, 'bold' );

@@ -45,6 +45,19 @@ final class LooksTest extends TestCase {
 		self::assertStringNotContainsString( 'corners', Looks::attributes() );
 	}
 
+	public function test_shadow_and_font_print_only_when_set_to_a_kit_option(): void {
+		$plain = ' data-ashbsb-look="minimal" data-ashbsb-theme="light"';
+		self::assertSame( $plain, Looks::attributes(), 'unset adds nothing' );
+		$GLOBALS['ashbsb_test_options'] = array( Looks::SHADOW => 'hard', Looks::FONT => 'mono' );
+		self::assertSame( $plain . ' data-ashbsb-shadow="hard" data-ashbsb-font="mono"', Looks::attributes() );
+		foreach ( array( 'huge', array( 'hard' ), 'look', 'theme', '"><script>' ) as $bad ) {
+			$GLOBALS['ashbsb_test_options'] = array( Looks::SHADOW => $bad, Looks::FONT => $bad );
+			self::assertSame( $plain, Looks::attributes() );
+			self::assertSame( '', Looks::clean_shadow( $bad ) );
+			self::assertSame( '', Looks::clean_font( $bad ) );
+		}
+	}
+
 	public function test_inline_css_prints_the_accent_ink(): void {
 		self::assertSame( '', Looks::inline_css(), 'the default accent adds nothing (the kit already sets white ink)' );
 		$GLOBALS['ashbsb_test_options'][ Looks::ACCENT ] = '#1a7f37';
@@ -57,6 +70,7 @@ final class LooksTest extends TestCase {
 	public function test_the_package_check_requires_the_kit_list(): void {
 		$script = (string) file_get_contents( dirname( __DIR__, 2 ) . '/scripts/check-package.sh' );
 		self::assertStringContainsString( 'assets/ashbi-ui/looks.php', $script );
+		self::assertStringContainsString( 'assets/js/match-site.js', $script );
 		$plugin = (string) file_get_contents( dirname( __DIR__, 2 ) . '/ashbi-subscriptions.php' );
 		self::assertStringContainsString( "assets/ashbi-ui/looks.php'", $plugin );
 	}
@@ -80,5 +94,8 @@ final class LooksTest extends TestCase {
 		self::assertSame( 'select', $by_id[ Looks::CORNERS ]['type'] );
 		self::assertSame( array( '', 'sharp', 'soft', 'round' ), array_keys( $by_id[ Looks::CORNERS ]['options'] ) );
 		self::assertSame( '', $by_id[ Looks::CORNERS ]['default'] );
+		self::assertSame( ashbsb_kit_shadows(), $by_id[ Looks::SHADOW ]['options'] );
+		self::assertSame( ashbsb_kit_fonts(), $by_id[ Looks::FONT ]['options'] );
+		self::assertSame( array( '', '' ), array( $by_id[ Looks::SHADOW ]['default'], $by_id[ Looks::FONT ]['default'] ) );
 	}
 }

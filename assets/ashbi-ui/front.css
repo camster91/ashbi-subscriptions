@@ -1,5 +1,5 @@
 /*!
- * Ashbi UI kit: front end (1.1.0)
+ * Ashbi UI kit: front end (1.2.0)
  * Shared look for every free Ashbi plugin. Built for one plugin with the
  * "ashbsb" prefix, so two Ashbi plugins on one site never clash.
  *
@@ -470,6 +470,59 @@
 	margin-block-end: 4px;
 }
 
+/* ---- Shadow: overrides the look's own. After every look rule, before Corners. ----
+   "None" is a clear shadow, not the keyword: plugins may put the token in a list. */
+:where(.ashbsb-ui[data-ashbsb-shadow="none"]) {
+	--ashbsb-card-shadow: 0 0 #0000;
+}
+
+:where(.ashbsb-ui[data-ashbsb-shadow="soft"]) {
+	--ashbsb-card-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px rgb(0 0 0 / 0.1);
+}
+
+:where(.ashbsb-ui[data-ashbsb-theme="dark"][data-ashbsb-shadow="soft"]) {
+	--ashbsb-card-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+	:where(.ashbsb-ui[data-ashbsb-theme="auto"][data-ashbsb-shadow="soft"]) {
+		--ashbsb-card-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+	}
+}
+
+:where(.ashbsb-ui[data-ashbsb-shadow="hard"]) {
+	--ashbsb-card-shadow: 4px 4px 0 currentColor;
+}
+
+/* Bold's text is the accent's ink, often white: a shadow in it would vanish on the page. */
+:where(.ashbsb-ui[data-ashbsb-look="bold"][data-ashbsb-shadow="hard"]) {
+	--ashbsb-card-shadow: 4px 4px 0 CanvasText;
+}
+
+/* Editorial's card has no sides of its own, so a shadow would touch the text. */
+:where(.ashbsb-ui[data-ashbsb-look="editorial"][data-ashbsb-shadow="soft"], .ashbsb-ui[data-ashbsb-look="editorial"][data-ashbsb-shadow="hard"]) {
+	--ashbsb-card-pad: var(--ashbsb-pad);
+}
+
+:where(.ashbsb-ui[data-ashbsb-shadow="none"], .ashbsb-ui[data-ashbsb-shadow="soft"]) :where(.ashbsb-pill, .ashbsb-button) {
+	box-shadow: none;
+}
+
+/* Brutal only lifts its pills off a hard shadow. */
+:where(.ashbsb-ui[data-ashbsb-look="brutal"][data-ashbsb-shadow="none"], .ashbsb-ui[data-ashbsb-look="brutal"][data-ashbsb-shadow="soft"]) :where(.ashbsb-pill:hover, .ashbsb-pill:focus-visible) {
+	transform: none;
+}
+
+/* Brutal already has its own hard shadow. */
+:where(.ashbsb-ui[data-ashbsb-shadow="hard"]:not([data-ashbsb-look="brutal"])) :where(.ashbsb-pill) {
+	box-shadow: 2px 2px 0 currentColor;
+}
+
+/* On an accent fill the text colour is the accent's ink, so use the page's. */
+:where(.ashbsb-ui[data-ashbsb-shadow="hard"]:not([data-ashbsb-look="brutal"])) :where(.ashbsb-pill[aria-pressed="true"], .ashbsb-pill.is-active, .ashbsb-button) {
+	box-shadow: 2px 2px 0 CanvasText;
+}
+
 /* ---- Corners: overrides the look's corners. Must stay after every look rule. */
 :where(.ashbsb-ui[data-ashbsb-corners="sharp"]) {
 	--ashbsb-card-radius: 0;
@@ -490,6 +543,26 @@
 	--ashbsb-radius: 16px;
 	--ashbsb-radius-lg: 24px;
 	--ashbsb-pill: 999px;
+}
+
+/* ---- Font: the person's choice of system font, inside the plugin only. */
+:where(.ashbsb-ui[data-ashbsb-font="serif"]) {
+	--ashbsb-font: ui-serif, Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+}
+
+:where(.ashbsb-ui[data-ashbsb-font="grotesk"]) {
+	--ashbsb-font: "Helvetica Neue", Helvetica, Arial, "Nimbus Sans", "Liberation Sans", sans-serif;
+}
+
+:where(.ashbsb-ui[data-ashbsb-font="mono"]) {
+	--ashbsb-font: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* The one rule outside :where(): themes give headings, quotes and buttons their own
+   font, and at zero specificity that would always beat the font someone chose. */
+.ashbsb-ui[data-ashbsb-font],
+.ashbsb-ui[data-ashbsb-font] :is(h1, h2, h3, h4, h5, h6, p, blockquote, q, cite, button, input, select, textarea, a, li, th, td, label, legend) {
+	font-family: var(--ashbsb-font);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -513,6 +586,10 @@
 
 	:where(.ashbsb-ui[data-ashbsb-look="glow"], .ashbsb-ui[data-ashbsb-look="brutal"], .ashbsb-ui[data-ashbsb-look="aura"]) :where(.ashbsb-card, .ashbsb-pill, .ashbsb-button) {
 		background-image: none;
+		box-shadow: none;
+	}
+
+	:where(.ashbsb-ui[data-ashbsb-shadow]) :where(.ashbsb-card, .ashbsb-pill, .ashbsb-button) {
 		box-shadow: none;
 	}
 }
