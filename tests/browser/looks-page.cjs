@@ -98,7 +98,7 @@ function page(list) {
 	const body = list.map((c, n) => `<div class="case case--${c.theme}" data-case="${c.id}">${buybox(c, n)}${account(c, n)}</div>`).join('');
 	return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Looks</title><style>'
 		+ 'body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#fff;color:#1f2937}'
-		+ 'h3,button,select{font-family:Papyrus}'
+		+ 'h3,button,select,.button,th{font-family:Papyrus}'
 		+ '.case{padding:20px;max-width:560px}.case--dark{background:#0f1218;color:#e5e7eb}'
 		+ '@media (prefers-color-scheme: dark){.case--auto{background:#0f1218;color:#e5e7eb}}'
 		+ '.screen-reader-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}'
@@ -201,9 +201,11 @@ async function oldLookStyles(p) {
 				}
 			}
 			for (const [id, want] of [['minimal-light-blue-hard', /^ui-monospace/], ['minimal-light-blue', /^"?Papyrus/]]) {
-				const font = await p.$eval(`[data-case="${id}"] button`, (e) => getComputedStyle(e).fontFamily);
-				if (!want.test(font)) {
-					failures.push(`${id}: the button's font is ${font}`);
+				for (const sel of ['button', 'a.button', 'th']) {
+					const font = await p.$eval(`[data-case="${id}"] ${sel}`, (e) => getComputedStyle(e).fontFamily);
+					if (!want.test(font)) {
+						failures.push(`${id}: the font on ${sel} is ${font}`);
+					}
 				}
 			}
 			for (const c of cases()) {
